@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 
 from django.conf import settings
 from django.contrib import messages
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
 from django.db.models import Q
@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from .. import models as m
 from .. import services
-from ..audit import viewed_passcode
+from ..audit import record, viewed_passcode
 from ..permissions import (EMAIL_ROLES, can_open, can_see_contact, role_required,
                            screen_required)
 from .common import attempt, get_job, picker_parts, quote_lines, store_jobs, to_int
@@ -73,10 +73,21 @@ def _chosen_device_model(post, errors):
     return None
 
 
-def _model_hint(post):
-    """Model name used only to list the likeliest parts first."""
+def _model_hint(post, customer=None):
+    """Resolve the selected device's model for the parts picker."""
+    if post.get("device_id") and not any(post.get(k, "").strip() for k in ("device_model_id", "new_brand", "new_model")):
+        device = (customer.devices.select_related("device_model").filter(pk=to_int(post.get("device_id"))).first()
+                  if customer else None)
+        if device:
+            return device.device_model.model if device.device_model_id else device.model
     entry = m.DeviceModel.objects.filter(pk=to_int(post.get("device_model_id"))).first()
-    return entry.model if entry else post.get("new_model", "")
+    if entry:
+        return entry.model
+    if post.get("new_model", "").strip():
+        return post.get("new_model", "").strip()
+    first_device = customer.devices.select_related("device_model").first() if customer else None
+    return (first_device.device_model.model if first_device and first_device.device_model_id
+            else first_device.model if first_device else "")
 
 
 def _invalid_checkin_fields(post, errors, customer):
@@ -124,7 +135,7 @@ def checkin(request):
                 entry = _chosen_device_model(request.POST, errors)
                 if entry:
                     device = m.Device.objects.create(
-                        customer=customer, model=entry.model, device_type=entry.device_type, brand=entry.brand,
+                        customer=customer, device_model=entry, model=entry.model, device_type=entry.device_type, brand=entry.brand,
                         serial_or_imei=request.POST.get("serial_or_imei", "").strip() or None)
             tech = services.repairers(store).filter(pk=to_int(request.POST.get("technician_id"))).first()
             if customer and not device and not errors:  # a device_id that is not this customer's
@@ -135,6 +146,21 @@ def checkin(request):
                         request.user, store, device, request.POST.get("reported_issue", ""),
                         request.POST.get("intake_condition", "").strip(), request.POST.get("passcode", ""),
                         tech, appointment, quote_lines(request.POST))
+                    # A staff member may explicitly add a compatibility link for the newly
+                    # added model. Keep existing model tags and general-purpose parts intact.
+                    if (not request.POST.get("device_model_id") and request.POST.get("new_model", "").strip()
+                            and job.device.device_model_id):
+                        for key in request.POST:
+                            if not key.startswith("compatible_") or request.POST.get(key) != "on":
+                                continue
+                            part = m.Part.objects.filter(pk=to_int(key.removeprefix("compatible_")),
+                                                         active_flag=True).first()
+                            if (part and (part.device_model or part.compatible_models.exists()) and
+                                    not part.compatible_models.filter(pk=job.device.device_model_id).exists() and
+                                    (part.device_model or "").strip().casefold() != job.device.device_model.model.casefold()):
+                                part.compatible_models.add(job.device.device_model)
+                                record("part_compatibility_added", request.user, part, store=store,
+                                       device_model=job.device.device_model.model)
                 except services.RuleError as exc:
                     errors.append(str(exc))
             if errors:
@@ -158,12 +184,16 @@ def checkin(request):
         "matches": _customers_by_phone(phone) if phone and not customer else [],
         "technicians": services.repairers(store), "device_types": m.DEVICE_TYPES, "post": request.POST,
         "device_models": m.DeviceModel.objects.all(), "brands": m.DeviceModel.objects.order_by("brand").values_list("brand", flat=True).distinct(),
-        "parts": picker_parts(store, _model_hint(request.POST), request.POST),
+        "parts": picker_parts(store, _model_hint(request.POST, customer), request.POST),
+        "parts_model": _model_hint(request.POST, customer),
         "preselected_tech": appointment.technician_id if appointment else to_int(request.POST.get("technician_id")),
         "invalid": invalid,
         "awaiting_answer": m.RepairJob.objects.filter(store=store, status=m.AWAITING_APPROVAL)
         .select_related("device__customer").order_by("pk") if can_open(request, "jobs") else [],
+        "can_see_quote_decisions": can_open(request, "jobs"),
         "other_device": any(request.POST.get(k, "").strip() for k in ("device_model_id", "new_brand", "new_model")),
+        "unlisted_device": bool(request.POST.get("new_model", "").strip() and
+                                 not request.POST.get("device_model_id")),
     })
 
 
@@ -237,30 +267,58 @@ def appointment_cancel(request, pk):
 
 # Repair jobs (FR02, FR06, UC-13) ----------------------------------------------
 
-@screen_required("jobs")
+@screen_required("workspace")
 def jobs(request):
+    view = request.GET.get("view", "open")
+    # The old technician queue is now a view inside Repair Jobs. Roles that only have
+    # repair-work access stay within their assigned and claimable jobs.
+    if view in ("my", "claim", "work") or (
+            not can_open(request, "jobs") and can_open(request, "bench")):
+        if can_open(request, "bench"):
+            from .bench import bench
+            return bench(request)
+        if not can_open(request, "jobs"):
+            raise PermissionDenied("Your role cannot use this page.")
+
     qs = store_jobs(request)
     if request.user.role == m.OWNER:
         qs = qs.filter(store=request.store)
     q = request.GET.get("q", "").strip()
     status = request.GET.get("status", "open")
+    if view == "answers":
+        qs = qs.filter(status=m.AWAITING_APPROVAL)
+    elif view == "pickup":
+        qs = qs.filter(status__in=[m.READY, m.UNREPAIRED])
+    elif view == "all":
+        if status in m.JOB_STATUSES:
+            qs = qs.filter(status=status)
+    elif status in m.JOB_STATUSES:
+        qs = qs.filter(status=status)
+    else:
+        qs = qs.exclude(status=m.CLOSED)
     if q:
         digits = "".join(c for c in q if c.isdigit())
         match = Q(ticket_number__iexact=q) | Q(ticket_number__iexact=f"QP-{q}")
         if len(digits) >= 4:
             match |= Q(device__customer__in=_customers_by_phone(q).values("pk"))
         qs = qs.filter(match)
-    elif status == "open":
-        qs = qs.exclude(status=m.CLOSED)
-    elif status in m.JOB_STATUSES:
-        qs = qs.filter(status=status)
     counts = {s: store_jobs(request).filter(store=request.store, status=s).count() for s in m.OPEN_STATUSES}
     return render(request, "shop/jobs.html", {"jobs": qs, "q": q, "status": status, "counts": counts,
-                                              "statuses": m.JOB_STATUSES})
+                                              "statuses": m.JOB_STATUSES, "view": view,
+                                              "can_repair": can_open(request, "bench")})
 
 
-@screen_required("jobs")
+@screen_required("workspace")
 def job_detail(request, pk):
+    if ((request.GET.get("view") == "work" or
+         request.user.role == m.TECHNICIAN and not can_open(request, "jobs")) and can_open(request, "bench")):
+        from .bench import bench
+        return bench(request, pk)
+    if not can_open(request, "jobs"):
+        if can_open(request, "bench"):
+            from .bench import bench
+            return bench(request, pk)
+        raise PermissionDenied("Your role cannot use this page.")
     job = get_job(request, pk)
     if request.method == "POST":
         action, user = request.POST.get("action"), request.user
@@ -289,6 +347,9 @@ def job_detail(request, pk):
         "can_email": request.user.role in EMAIL_ROLES, "can_contact": can_see_contact(request.user), "technicians": services.repairers(job.store),
         "due": max((job.final_cost or 0) - job.amount_paid, 0),
         "history": job.history.select_related("changed_by"), "past_jobs": job.device.jobs.exclude(pk=job.pk),
+        "can_repair_job": can_open(request, "bench") and
+                          (job.assigned_tech_id == request.user.pk or
+                           (job.assigned_tech_id is None and job.status == m.CHECKED_IN)),
     })
 
 
@@ -302,8 +363,10 @@ def job_notify(request, pk):
         attempt(request, services.send_pickup_notification, job, request.user,
                 success="Pickup notification sent.")
     to_bench = request.user.role == m.TECHNICIAN or (
-        request.POST.get("back") == "bench" and services.can_repair_at(request.user, job.store))
-    return redirect("bench_job" if to_bench else "job_detail", job.pk)
+        request.POST.get("back") in ("bench", "work") and services.can_repair_at(request.user, job.store))
+    if to_bench:
+        return redirect(f"{reverse('job_detail', args=[job.pk])}?view=work")
+    return redirect("job_detail", job.pk)
 
 
 @screen_required("checkin")

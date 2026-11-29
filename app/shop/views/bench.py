@@ -8,11 +8,12 @@ screen (NFR04). Each technician sees only their own jobs plus open jobs to claim
 """
 from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 
 from .. import models as m
 from .. import services
 from ..audit import viewed_passcode
-from ..permissions import screen_required
+from ..permissions import can_open, screen_required
 from .common import attempt, picker_parts, quote_lines, to_int
 from .desk import _steps
 
@@ -42,7 +43,15 @@ def bench(request, pk=None):
     user, store = request.user, request.store
     mine = _visible(user, store).filter(assigned_tech=user).exclude(status=m.CLOSED)
     open_jobs = _visible(user, store).filter(assigned_tech__isnull=True)
-    job = get_object_or_404(_visible(user, store), pk=pk) if pk else mine.first()
+    queue_view = request.GET.get("view", "my")
+    if queue_view == "work":
+        queue_view = "my"
+    if queue_view == "claim":
+        mine = mine.none()
+    else:
+        open_jobs = open_jobs.none()
+    visible_jobs = _visible(user, store)
+    job = get_object_or_404(visible_jobs, pk=pk) if pk else (mine.first() or open_jobs.first())
     kept = {}
 
     if request.method == "POST" and job:
@@ -79,19 +88,24 @@ def bench(request, pk=None):
             ok = attempt(request, services.complete_repair, job, user, request.POST.get("repair_notes", ""),
                          _used_lines(request.POST), success="Ready for pickup. Parts taken off stock.")
         if ok or action not in KEEP_INPUT:
-            return redirect("bench_job", job.pk)
+            return redirect(f"/jobs/{job.pk}/?view=work")
         job.refresh_from_db()  # refused: show the page again with what was typed (2026-11-20)
         kept = request.POST
 
-    ctx = {"mine": mine, "open_jobs": open_jobs, "job": job, "picked": bool(pk)}
+    ctx = {"mine": mine, "open_jobs": open_jobs, "job": job, "picked": bool(pk),
+           "queue_view": queue_view, "can_open_all_jobs": can_open(request, "jobs"),
+           "mine_count": _visible(user, store).filter(assigned_tech=user).exclude(status=m.CLOSED).count(),
+           "claim_count": _visible(user, store).filter(assigned_tech__isnull=True).count()}
     if job:
         quotes = list(job.quotes.order_by("quote_id").prefetch_related("lines__part"))
-        parts = picker_parts(store, job.device.model, kept or None)
+        parts_model = job.device.device_model.model if job.device.device_model_id else job.device.model
+        parts = picker_parts(store, parts_model, kept or None)
         on_hand = {p.pk: p.on_hand for p in parts}
         plan = [{"part": p, "qty": to_int(kept.get(f"used_{p.pk}"), q) if kept else q, "on_hand": on_hand.get(p.pk, 0)}
                 for p, q in services.planned_parts(job)]
         ctx.update({
             "steps": _steps(job), "quote": quotes[-1] if quotes else None, "quotes": quotes,
+            "parts_model": parts_model,
             "has_approved": any(q.decision == m.Q_APPROVED for q in quotes), "parts": parts, "plan": plan,
             "used": job.parts.filter(part_status=m.PART_USED).select_related("part"),
             "needed": job.parts.filter(part_status=m.PART_NEEDED).select_related("part", "purchase_order"),
@@ -101,3 +115,12 @@ def bench(request, pk=None):
             "kept": kept,
         })
     return render(request, "shop/bench.html", ctx)
+
+
+def legacy_bench(request):
+    """Keep old bookmarks working while routing everyone through Repair Jobs."""
+    return redirect(f"{reverse('jobs')}?view=my")
+
+
+def legacy_bench_job(request, pk):
+    return redirect(f"{reverse('job_detail', args=[pk])}?view=work")

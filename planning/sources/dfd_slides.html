@@ -64,7 +64,7 @@ const STORE={
  d1:['D1','Customers & Devices','customer, device, device_model'],
  d2:['D2','Appointments','appointment, repair_type'],
  d3:['D3','Repair Jobs','repair_job, job_status_history,\nquote, quote_line, payment,\njob_part'],
- d4:['D4','Parts Inventory','part, store_part_stock,\ninventory_txn'],
+ d4:['D4','Parts Inventory','part, part_device_model_compatibility,\nstore_part_stock, inventory_txn'],
  d5:['D5','Purchase Orders','purchase_order, po_line'],
  d6:['D6','Suppliers','supplier'],
  d7:['D7','Staff & Stores','store, employee,\nscreen_access, audit_event']};
@@ -249,6 +249,7 @@ const L0={
  // entities
  e1a:['fd','p1',['Appointment request','Appointment Request Input Form']], e1b:['p1','fd',['Appointment schedule','Appointment Schedule']],
  e2a:['fd','p2',['Check-in details','Check-In Input Form']], e2b:['p2','fd',['Customer search results','Matching Customers']],
+ e2i:['fd','p2',['New model part-fit choices','Part Compatibility Input Form']],
  e2f:['p2','fd',['Check-in quote','Check-In Quote']], e2g:['fd','p2',['Quote approval','Create Job Input Form']],
  e2h:['p2','fd',['Device model list','Device Model List']],
  // Physical view: the browser sends tickets and tags to the store's printer, an external entity (Sprint 3 feedback). Nothing comes back from it.
@@ -281,7 +282,8 @@ const L0={
  s1d:['p1','d2',['Appointment updates','PostgreSQL Record Update: Appointment']], s1e:['d2','p1',['Booked appointments','PostgreSQL Record: Booked Appointments']],
  s1f:['d2','p1',['Repair type lengths','PostgreSQL Record: Repair Type Lengths']],
  s2a:['d1','p2',['Matching customer records','PostgreSQL Record: Matching Customers']], s2b:['p2','d1',['Intake records','PostgreSQL Record Update: Customer, Device and Model']],
- s2i:['d1','p2',['Known device models','PostgreSQL Record: Device Models']], s2h:['d4','p2',['Part cost and labor charge','PostgreSQL Record: Part Cost and Labor']],
+ s2i:['d1','p2',['Known device models','PostgreSQL Record: Device Models']], s2h:['d4','p2',['Part cost, labor and model compatibility','PostgreSQL Record: Part Cost, Labor and Model Compatibility']],
+ s2j:['p2','d4',['Part model fit','PostgreSQL Record Update: Part Model Compatibility']],
  s2c:['d2','p2',["Today's appointment","PostgreSQL Record: Today's Appointment"]], s2d:['p2','d2',['Checked-in appointment','PostgreSQL Record Update: Appointment Checked In']],
  s2e:['d7','p2',['Technician roster','PostgreSQL Record: Technician Roster']], s2g:['d7','p2',['Store contact details','PostgreSQL Record: Store Contact']],
  s2f:['p2','d3',['New repair job and quote','PostgreSQL Record: New Repair Job and Quote']],
@@ -321,7 +323,7 @@ D.context={W:1920,H:980,title:'QuickPhone — Context Diagram',
  // One line per form, printout, email or file: exactly the entity flows of Level 0 (balancing, SAD 8e Ch. 4), each
  // with one name. Lines are grouped by the Level 0 process they belong to, in workflow order.
  flows:(()=>{const ctx=(e,keys,y0,dy)=>keys.filter(L0on).map((k,i)=>F(L0[k][0]===e?e:'p0',L0[k][1]===e?e:'p0',L0[k][2],{y:y0+i*dy}));
-  return [...ctx('fd',['e1a','e1b','e2a','e2b','e2h','e2f','e2g','e2e','e3a','e3b','e5a','e5b','e6a','e6b','e6d','e6e','e8a','e8b'],22,41),
+  return [...ctx('fd',['e1a','e1b','e2a','e2b','e2h','e2i','e2f','e2g','e2e','e3a','e3b','e5a','e5b','e6a','e6b','e6d','e6e','e8a','e8b'],22,41),
    ...ctx('tech',['e3c','e3d','e4a','e4b','e5f'],815,36),
    ...ctx('cust',['e2d','e5c','e6f'],PHYS?38:32,40),
    ...ctx('prn',['e2p1','e2p2','e6p'],92,34),
@@ -339,7 +341,7 @@ const L0part=(procs,o)=>Object.assign({W:1920,H:980,boundary:BNDP,ortho:1,
 D.l0a=L0part(['p1','p2'],{title:'QuickPhone — Level 0 DFD (1 of 4): front counter, booking and check-in',boundary:[592,-5,1316,830],
  nodes:[E('fd',EXP,420,'Front Desk\nStaff',{w:210,h:700}),E('cust',PXP,925,'Customer',{w:300,h:70,log:1}),E('prn',PXP,925,'Store Printer',{w:300,h:70,phys:1}),PR('p1',PXP,150,{h:240}),PR('p2',PXP,590,{h:400}),
   S('d2',SXP,110,150),S('d7',SXP,270,130),S('d1',SXP,465,170),S('d4',SXP,650,140),S('d3',SXP,840,190)],
- flows:[L('e1a',{y:110}),L('e1b',{y:180}),L('e2a',{y:440}),L('e2b',{y:490}),L('e2h',{y:540}),L('e2f',{y:590}),L('e2g',{y:640}),L('e2e',{y:690}),L('e2d',{x:PXP}),
+ flows:[L('e1a',{y:110}),L('e1b',{y:180}),L('e2a',{y:440}),L('e2b',{y:490}),L('e2h',{y:540}),L('e2i',{y:590}),L('e2f',{y:640}),L('e2g',{y:690}),L('e2e',{y:740}),L('e2d',{x:PXP}),
   L('e2p1',{pts:[[PXP-70,840]],lp:[PXP-82,840],la:'end'}),L('e2p2',{pts:[[PXP+70,840]],lp:[PXP+82,840],la:'start'})]});
 
 D.l0b=L0part(['p3','p4'],{title:'QuickPhone — Level 0 DFD (2 of 4): repair bench',
@@ -517,8 +519,9 @@ D.l1_2={W:1920,H:980,title:'QuickPhone — Level 1 DFD: 2.0 Register Repair Job'
   F('fd','p23',['Device intake details','Device Intake Input Form'],{y:365}),F('p23','fd',['Device model list','Device Model List'],{y:420}),
   F('d1','p23',['Known device models','PostgreSQL Record: Device Models']),F('p23','d1',['Device and model record','PostgreSQL Record: New Device and Model']),
   F('p23','p24',['Registered device','Device Intake Details'],{x:PX}),
-  F('fd','p24',['Parts chosen','Parts Chosen Input Form'],{y:530}),F('p24','fd',['Check-in quote','Check-In Quote'],{y:585}),
-  F('d4','p24',['Part cost and labor charge','PostgreSQL Record: Part Cost and Labor']),
+  F('fd','p24',['Parts chosen','Parts Chosen Input Form'],{y:530}),F('fd','p24',['New model part-fit choices','Part Compatibility Input Form'],{y:555}),F('p24','fd',['Check-in quote','Check-In Quote'],{y:600}),
+  F('d4','p24',['Parts compatible with selected model','PostgreSQL Record: Part Compatibility, Cost and Labor']),
+  F('p24','d4',['New model part fit','PostgreSQL Record Update: Part Model Compatibility']),
   F('p24','p25',['Quoted device','Quoted Device'],{x:PX}),
   F('fd','p25',['Device passcode','Passcode Input Form'],{y:690}),F('fd','p25',['Technician assignment','Technician Assignment Input Form'],{y:740}),
   F('fd','p25',['Quote approval','Create Job Input Form'],{y:790}),
@@ -697,14 +700,14 @@ function alignSlide(){
   const rows=[['D1','Customers & Devices','CUSTOMER, DEVICE, DEVICE_MODEL','1.0, 2.0','1.0, 2.0, 5.0, 6.0, 8.0'],
    ['D2','Appointments','APPOINTMENT, REPAIR_TYPE','1.0, 2.0, 9.0','1.0, 2.0, 9.0'],
    ['D3','Repair Jobs','REPAIR_JOB, JOB_STATUS_HISTORY,\nQUOTE, QUOTE_LINE, PAYMENT, JOB_PART','2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 9.0','3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0'],
-   ['D4','Parts Inventory','PART, STORE_PART_STOCK,\nINVENTORY_TXN','4.0, 7.0, 9.0','2.0, 3.0, 4.0, 7.0, 8.0, 9.0'],
+   ['D4','Parts Inventory','PART, PART_DEVICE_MODEL_COMPATIBILITY,\nSTORE_PART_STOCK, INVENTORY_TXN','2.0, 4.0, 7.0, 9.0','2.0, 3.0, 4.0, 7.0, 8.0, 9.0'],
    ['D5','Purchase Orders','PURCHASE_ORDER, PO_LINE','7.0','7.0'],
    ['D6','Suppliers','SUPPLIER','9.0','7.0, 9.0'],
    ['D7','Staff & Stores','STORE, EMPLOYEE,\nSCREEN_ACCESS, AUDIT_EVENT','9.0','1.0, 2.0, 5.0, 6.0, 7.0, 8.0, 9.0']];
   const col=[40,120,370,800,1070],cw=[80,250,430,270,280];
   const y0=30;
   mk('rect',{x:40,y:y0,width:1290,height:50,fill:'#1f4e79'});
-  ['Store','Name','ERD entities held (21 in all, each exactly once)','Created / updated by','Read by'].forEach((h,i)=>T(col[i]+12,y0+32,h,{fs:19,fw:700,fill:'#fff'}));
+  ['Store','Name','ERD entities held (22 in all, each exactly once)','Created / updated by','Read by'].forEach((h,i)=>T(col[i]+12,y0+32,h,{fs:19,fw:700,fill:'#fff'}));
   let y=y0+50;
   rows.forEach((r,ri)=>{const hgt=r[2].includes('\n')?92:62;
     mk('rect',{x:40,y,width:1290,height:hgt,fill:ri%2?'#f2f6fa':'#fff',stroke:'#c9d3de'});
@@ -712,7 +715,7 @@ function alignSlide(){
     y+=hgt;});
   // process x store grid
   const gx=1380,gy=y0,cwid=62,rh=56,procs=['1.0','2.0','3.0','4.0','5.0','6.0','7.0','8.0','9.0'];
-  const grid={'1.0':{D1:'CR',D2:'CRU',D7:'R'},'2.0':{D1:'CRU',D2:'RU',D3:'C',D4:'R',D7:'R'},'3.0':{D3:'CRU',D4:'R'},'4.0':{D3:'CRU',D4:'CRU'},
+  const grid={'1.0':{D1:'CR',D2:'CRU',D7:'R'},'2.0':{D1:'CRU',D2:'RU',D3:'C',D4:'CRU',D7:'R'},'3.0':{D3:'CRU',D4:'R'},'4.0':{D3:'CRU',D4:'CRU'},
    '5.0':{D1:'R',D3:'RU',D7:'R'},'6.0':{D1:'R',D3:'CRU',D7:'R'},'7.0':{D3:'RU',D4:'CRU',D5:'CRU',D6:'R',D7:'R'},'8.0':{D1:'R',D3:'R',D4:'R',D7:'R'},'9.0':{D2:'CRU',D3:'RU',D4:'CRU',D6:'CRU',D7:'CRU'}};
   mk('rect',{x:gx,y:gy,width:70+7*cwid,height:50,fill:'#1f4e79'});
   T(gx+10,gy+32,'Proc.',{fs:18,fw:700,fill:'#fff'});
@@ -725,7 +728,7 @@ function alignSlide(){
   // bullets
   const by=y+50;
   [['Answers the Sprint 2 feedback:','"The ERD contains well over twenty entities; the DFDs only show a small number of data stores."'],
-   ['21 entities, 7 stores:','every ERD entity is in exactly one store. Sprint 4 added QUOTE_LINE (D3), DEVICE_MODEL (D1), SCREEN_ACCESS (D7); Nov 20 adds REPAIR_TYPE (D2) and AUDIT_EVENT (D7).'],
+   ['22 entities, 7 stores:','every ERD entity is in exactly one store. Sprint 4 added QUOTE_LINE (D3), DEVICE_MODEL (D1), SCREEN_ACCESS (D7); Nov 20 adds REPAIR_TYPE (D2), AUDIT_EVENT (D7); Nov 29 adds PART_DEVICE_MODEL_COMPATIBILITY (D4).'],
    ['Screen access is a system service:','the system checks SCREEN_ACCESS on every screen request, 9.0 also records and reads AUDIT_EVENT in D7 (security detail).'],
    ['Removed or merged:','ROLE and JOB_STATUS are now checked columns; NOTIFICATION and JOB_NOTE are columns on REPAIR_JOB; EMAIL_TEMPLATE, PO_JOB_LINK and backup_log were dropped.'],
    ['Every store is maintained:','each store is created by at least one process and read by at least one, so no store is a black hole or a miracle.']]

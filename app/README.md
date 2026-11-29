@@ -17,6 +17,10 @@ To try the application without PostgreSQL, set `$env:QP_DB_ENGINE = 'sqlite'` be
 
 With `QP_DEBUG=1` set, `.venv\Scripts\python app\manage.py seed_training --yes` wipes the database (it refuses when debug is off, so it cannot wipe a live system) and loads the sample data, including fictional staff accounts, so every session starts from the same state. Then start the server with `.venv\Scripts\python app\manage.py runserver` and open http://localhost:8000. Pickup emails are written to `app/sent_emails/` rather than sent.
 
+### One account for the training session
+
+For the 20-minute training presentation, sign in once as **manager1@quickphone.test** (Morgan Lee, Store 1). This sample Manager account has **Front Desk** and **Repair Jobs** by default. Check in the device from Front Desk, assign Morgan as the repairer, then open **Repair Jobs → My work** to diagnose and finish the ticket without changing accounts. The **Open to claim** view only shows unassigned jobs; **All open jobs** shows the broader store queue. Use the sample password provided privately by the trainer from `seed_training.py`. If the sample data is already loaded, no reset is needed. On a fresh isolated training copy, load it using the sample-data steps above. Confirm Front Desk and Repair Jobs are enabled if the Owner has changed the access matrix.
+
 ## Tests
 
 `$env:QP_DB_ENGINE='sqlite'; .venv\Scripts\python app\manage.py test shop` runs 182 regression tests; the November 20 local preview run passed all 182 (see planning/verification/current-regression.txt). Cases trace to the catalogue's acceptance checks. They include the security cases (a Technician approving an order, a Front Desk user opening inventory, an unpaid release, stock below zero, a Manager creating an Owner account, sign-in lockout, weak passwords, other-store records by ID, CSRF, settings that refuse to start without keys) and the live-deployment checks (the `setup_live` command, the shared lockout cache, and the live settings and migration).
@@ -51,6 +55,8 @@ A new live database starts empty. Run `python app/manage.py setup_live` once, at
 
 
 ## Security changes and database upgrade (November 20)
+
+Migration `0009_device_device_model` adds a nullable `device.device_model_id` key to the device list; check-in fills it for each new device, and existing devices keep an empty key and their copied type, brand and model.
 
 Apply migration `0008_payment_voids_audit_events` with `python app/manage.py migrate` before running this version against an existing database. Existing payments keep Paid status; new void fields start empty. A mistaken payment is now retained as Voided and requires a reason, with actor/time recorded; voids do not count toward the paid total or appear as payments on the receipt. The UI no longer deletes payment rows. Prior deleted rows cannot be reconstructed by this migration. Payment recording, voiding and release share a job-row transaction lock; verify simultaneous operations on PostgreSQL before live use.
 

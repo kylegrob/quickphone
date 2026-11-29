@@ -22,9 +22,9 @@ urlpatterns = [
     path("jobs/<int:pk>/ticket/", desk.job_ticket, name="job_ticket"),
     path("jobs/<int:pk>/notify/", desk.job_notify, name="job_notify"),
     path("jobs/<int:pk>/receipt/", desk.job_receipt, name="job_receipt"),
-    # Technician: diagnosis, quote, repair (DFD 3.0, 4.0)
-    path("bench/", bench.bench, name="bench"),
-    path("bench/<int:pk>/", bench.bench, name="bench_job"),
+    # Legacy paths redirect into the unified Repair Jobs workspace.
+    path("bench/", bench.legacy_bench, name="bench"),
+    path("bench/<int:pk>/", bench.legacy_bench_job, name="bench_job"),
     # Manager: inventory and purchase orders (DFD 7.0, 9.0)
     path("inventory/", inventory.inventory, name="inventory"),
     path("inventory/parts/new/", inventory.part_edit, name="part_new"),

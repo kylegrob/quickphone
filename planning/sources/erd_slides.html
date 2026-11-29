@@ -7,17 +7,16 @@ text{font-family:'Segoe UI',Arial,sans-serif}
 </style></head>
 <body><svg id="s" xmlns="http://www.w3.org/2000/svg" width="1920" height="1080"></svg>
 <script>
-// QuickPhone ERD, slide edition (Sprint 3 rev. 2): 21 entities, each held by exactly one DFD data store (Sprint 4 rev.: QUOTE_LINE, DEVICE_MODEL, SCREEN_ACCESS added; 2026-11-20: REPAIR_TYPE added).
-//   ?v=log|phys  logical (CamelCase, generic types) or physical (snake_case, SQL types, NOT NULL)
-//   ?s=overview  every entity inside its DFD store container, with relationships
-//   ?s=1|2|3     full attributes for one group of stores (readable on a 16:9 slide)
+// QuickPhone ERDs: 22 entities in seven stores; model compatibility added 2026-11-29.
+// ?v=log|phys: logical identifiers/attributes or physical SQL columns and constraints.
+// ?s=full: the complete ERD on one sheet (what the PDFs contain). Older slide views: ?s=overview, r1..r13, 1..4.
 const NS='http://www.w3.org/2000/svg', MONO="Consolas,'Courier New',monospace";
 const Q=new URLSearchParams(location.search), PHYS=Q.get('v')!=='log', VIEW=Q.get('s')||'overview';
 let W=1920,H=1080;
 let root;
 function mk(tag,a,p){const e=document.createElementNS(NS,tag);for(const k in a)e.setAttribute(k,a[k]);(p||root).appendChild(e);return e;}
 function txt(x,y,s,o={}){const a={x,y,'font-size':o.fs||20,'font-weight':o.fw||400,'text-anchor':o.anchor||'start',fill:o.fill||'#222'};
-  if(o.ff)a['font-family']=o.ff;if(o.it)a['font-style']='italic';const t=mk('text',a);t.textContent=s;return t;}
+  if(o.ff)a.style='font-family:'+o.ff;/* a style beats the page's text{} rule; a presentation attribute does not */if(o.it)a['font-style']='italic';const t=mk('text',a);t.textContent=s;return t;}
 
 // ---- DFD data stores (same numbering as the DFDs) ----
 const STORES={D1:['Customers & Devices','#2e6b4f'],D2:['Appointments','#5a7d2a'],D3:['Repair Jobs','#8a5a00'],
@@ -35,8 +34,9 @@ const E={
  // Owner, Oct 23: intake records name, phone, device model and the issue, so device type and brand are optional;
  // technicians are assigned by hand or claim a job or appointment themselves, so both technician keys start empty;
  // an optional device passcode is stored with the job, encrypted, for authorized staff only.
- device:['D1',[['PK','device_id','INTEGER',1],['FK customer','customer_id','INTEGER',1],['','device_type','VARCHAR(20)',0],['','brand','VARCHAR(40)',0],['','model','VARCHAR(60)',1],['IX','serial_or_imei','VARCHAR(40)',0]]],
- // Sprint 4, 2026-10-30: check-in picks brand and model from this list; the values are copied to DEVICE (no key).
+ device:['D1',[['PK','device_id','INTEGER',1],['FK customer','customer_id','INTEGER',1],['FK device_model','device_model_id','INTEGER',0],['','device_type','VARCHAR(20)',0],['','brand','VARCHAR(40)',0],['','model','VARCHAR(60)',1],['IX','serial_or_imei','VARCHAR(40)',0]]],
+ // Sprint 4, 2026-10-30: check-in picks brand and model from this list. 2026-11-21: DEVICE keeps a nullable key to
+ // the entry picked (older devices have none) and still copies type, brand and model as its own description.
  device_model:['D1',[['PK','device_model_id','INTEGER',1],['CK','device_type','VARCHAR(20)',1],['UK','brand','VARCHAR(40)',1],['UK','model','VARCHAR(60)',1]]],
  appointment:['D2',[['PK','appointment_id','INTEGER',1],['FK customer','customer_id','INTEGER',1],['FK store','store_id','INTEGER',1],['FK employee','technician_id','INTEGER',0],['FK repair_type','repair_type_id','INTEGER',0],['','scheduled_at','TIMESTAMP',1],['','duration_minutes','SMALLINT',1,0,'copied at booking'],['CK','appt_status','VARCHAR(12)',1]]],
  // 2026-11-20: what the customer books in for. slot_minutes (15 to 480) sets how long the appointment holds a repairer;
@@ -49,7 +49,8 @@ const E={
  quote_line:['D3',[['PK','quote_line_id','INTEGER',1],['FK quote','quote_id','INTEGER',1],['FK part','part_id','INTEGER',1],['CK','quantity','INTEGER',1],['CK','unit_cost','DECIMAL(10,2)',1]]],
  payment:['D3',[['PK','payment_id','INTEGER',1],['FK repair_job','repair_job_id','INTEGER',1],['CK','amount','DECIMAL(10,2)',1],['CK','method','VARCHAR(12)',1],['CK','payment_status','VARCHAR(10)',1],['','paid_at','TIMESTAMP',1],['','voided_at','TIMESTAMP',0],['FK employee','voided_by_id','INTEGER',0],['','void_reason','VARCHAR(200)',1]]],
  job_part:['D3',[['PK','job_part_id','INTEGER',1],['FK repair_job','repair_job_id','INTEGER',1],['FK part','part_id','INTEGER',1],['FK purch._order','purchase_order_id','INTEGER',0],['CK','quantity','INTEGER',1],['CK','part_status','VARCHAR(8)',1],['','recorded_at','TIMESTAMP',1]]],
- part:['D4',[['PK','part_id','INTEGER',1],['UK','sku','VARCHAR(30)',1],['FK supplier','default_supplier_id','INTEGER',0],['','part_name','VARCHAR(100)',1],['','device_model','VARCHAR(60)',0],['','grade','VARCHAR(20)',0],['CK','standard_cost','DECIMAL(10,2)',1],['CK','labor_cost','DECIMAL(10,2)',1,0,'set by Owner'],['','active_flag','BOOLEAN',1]]],
+ part:['D4',[['PK','part_id','INTEGER',1],['UK','sku','VARCHAR(30)',1],['FK supplier','default_supplier_id','INTEGER',0],['','part_name','VARCHAR(100)',1],['','device_model','VARCHAR(60)',0],['','grade','VARCHAR(20)',0],['CK','standard_cost','DECIMAL(10,2)',1],['CK','labor_cost','DECIMAL(10,2)',1,0,'Owner-set'],['','active_flag','BOOLEAN',1]]],
+ part_device_model_compatibility:['D4',[['PK','id','INTEGER',1],['FK part','part_id','INTEGER',1],['FK device model','devicemodel_id','INTEGER',1]]],
  store_part_stock:['D4',[['PK,FK store','store_id','INTEGER',1],['PK,FK part','part_id','INTEGER',1],['CK','quantity_on_hand','INTEGER',1,2],['CK','reorder_point','INTEGER',1]]],
  inventory_txn:['D4',[['PK','inventory_txn_id','BIGINT',1],['FK stock','store_id','INTEGER',1],['FK stock','part_id','INTEGER',1],['FK employee','recorded_by_id','INTEGER',1],['CK','txn_type','VARCHAR(12)',1],['CK','quantity_change','INTEGER',1],['','reason','VARCHAR(200)',0],['','txn_at','TIMESTAMP',1]]],
  supplier:['D6',[['PK','supplier_id','INTEGER',1],['UK','supplier_name','VARCHAR(100)',1],['','contact_name','VARCHAR(80)',0],['','phone','VARCHAR(20)',0],['','email','VARCHAR(120)',0],['','active_flag','BOOLEAN',1]]],
@@ -60,353 +61,260 @@ const gtype=t=>/INT/.test(t)?'int':/CHAR/.test(t)?'string':/DECIMAL/.test(t)?'de
 const ename=id=>PHYS?id:id.toUpperCase();
 const cols=id=>E[id][1].filter(c=>PHYS||!c[4]);
 
-// ---- crow's foot markers on any line direction ----
-const LINE='#3a3a3a';
-function marker(P,ux,uy,kind){ // P on the box edge, (ux,uy) unit vector pointing away from the box
-  const px=-uy,py=ux,L=(a,b,c,d)=>mk('line',{x1:a,y1:b,x2:c,y2:d,stroke:LINE,'stroke-width':2.2});
-  const at=d=>[P[0]+ux*d,P[1]+uy*d];
-  const bar=d=>{const [x,y]=at(d);L(x+px*10,y+py*10,x-px*10,y-py*10);};
-  const ring=d=>{const [x,y]=at(d);mk('circle',{cx:x,cy:y,r:6,fill:'#fff',stroke:LINE,'stroke-width':2.2});};
-  if(kind==='1'){bar(10);bar(18);}
-  else if(kind==='Z1'){bar(10);ring(25);}
-  else{const [x,y]=at(20);L(x,y,P[0]+px*11,P[1]+py*11);L(x,y,P[0]-px*11,P[1]-py*11);L(x,y,P[0],P[1]);
-    if(kind==='M1')bar(27);else ring(29);}
+// Relationship catalog. Every FK role has one explicit connector. The two stock
+// columns identify the same store/part balance and are shown as one composite link.
+const RELS=[];
+function R(a,b,f,verb,back,ka='1',kb='M0'){RELS.push({a,b,f,verb,back,ka,kb});}
+R('customer','device','customer_id','owns','is owned by');
+R('device_model','device','device_model_id','describes','is described by','Z1');
+R('customer','appointment','customer_id','books','is booked by');
+R('store','employee','store_id','employs','has home store');
+R('store','appointment','store_id','schedules','is scheduled at');
+R('store','repair_job','store_id','takes in','is taken in at');
+R('store','store_part_stock','store_id','holds','is held at');
+R('store','purchase_order','store_id','issues','is issued by');
+R('store','audit_event','store_id','scopes','is scoped to','Z1');
+R('employee','appointment','technician_id','handles appointment','is assigned to','Z1');
+R('employee','repair_job','assigned_tech_id','works on job','is assigned to','Z1');
+R('employee','repair_job','email_sent_by_id','sends pickup notice for','has notice sent by','Z1');
+R('employee','screen_access','updated_by_id','updates access override','was last updated by','Z1');
+R('employee','job_status_history','changed_by_id','records status change','was recorded by');
+R('employee','quote','decision_by_id','records quote decision','has decision recorded by','Z1');
+R('employee','payment','voided_by_id','voids payment','was voided by','Z1');
+R('employee','inventory_txn','recorded_by_id','records stock change','was recorded by');
+R('employee','audit_event','actor_id','performs action','identifies actor','Z1');
+R('employee','purchase_order','created_by_id','creates order','was created by');
+R('employee','purchase_order','approved_by_id','approves order','was approved by','Z1');
+R('device','repair_job','device_id','undergoes repair','is performed on');
+R('appointment','repair_job','appointment_id','leads to job','results from booking','Z1','Z1');
+R('repair_type','appointment','repair_type_id','sets booking duration for','uses repair type','Z1');
+R('repair_job','job_status_history','repair_job_id','tracks status change','belongs to job','1',PHYS?'M0':'M1');
+R('repair_job','quote','repair_job_id','generates quote','is prepared for');
+R('repair_job','payment','repair_job_id','receives payment','is recorded for');
+R('repair_job','job_part','repair_job_id','uses or requests part','belongs to job');
+R('quote','quote_line','quote_id','itemizes parts','belongs to quote');
+R('part','quote_line','part_id','appears on quote line','specifies part');
+R('part','job_part','part_id','is requested or used on','specifies part');
+R('part','store_part_stock','part_id','has stock balance','tracks part');
+R('part','po_line','part_id','appears on order line','specifies part');
+R('part','part_device_model_compatibility','part_id','has additional model fit','is compatible with part');
+R('device_model','part_device_model_compatibility','devicemodel_id','fits part for model','is assigned to model');
+R('store_part_stock','inventory_txn','store_id + part_id','logs stock change','applies to balance');
+R('supplier','part','default_supplier_id','is default source for','has default supplier','Z1');
+R('supplier','purchase_order','supplier_id','fulfills order','is placed with');
+R('purchase_order','po_line','purchase_order_id','contains order line','belongs to order');
+R('purchase_order','job_part','purchase_order_id','supplies requested part','is linked to order','Z1');
+const PAGES=[
+ ['customer','Customers',r=>r.a==='customer'],
+ ['store','Stores',r=>r.a==='store'],
+ ['employee','Staff assignments and access',r=>r.a==='employee'&&['appointment','repair_job','screen_access'].includes(r.b)],
+ ['employee','Staff actions and audit',r=>r.a==='employee'&&['job_status_history','quote','payment','inventory_txn','audit_event'].includes(r.b)],
+ ['employee','Order creation and approval',r=>r.a==='employee'&&r.b==='purchase_order'],
+ ['repair_job','Device and optional booking',r=>['device','appointment'].includes(r.a),true],
+ ['repair_type','Repair types and bookings',r=>r.a==='repair_type'],
+ ['repair_job','Repair records',r=>r.a==='repair_job'],
+ ['quote','Quote parts',r=>r.a==='quote'],
+ ['part','Part references',r=>r.a==='part'],
+ ['device_model','Device model compatibility',r=>r.a==='device_model'&&r.b==='part_device_model_compatibility'],
+ ['store_part_stock','Stock history',r=>r.a==='store_part_stock'],
+ ['supplier','Suppliers',r=>r.a==='supplier'],
+ ['purchase_order','Order lines and requested parts',r=>r.a==='purchase_order']
+];
+const MULT={'1':'1',Z1:'0..1',M0:'0..*',M1:'1..*'}, LINE='#34465a';
+function header(title,sub){txt(48,52,title,{fs:34,fw:700,fill:'#1f4e79'});txt(48,90,sub,{fs:22,fill:'#526273'});}
+let MS=1; // marker scale; the full sheet shrinks end symbols so stacked ports stay distinct
+function marker(x,y,dir,k){
+ const line=(x1,y1,x2,y2)=>mk('line',{x1,y1,x2,y2,stroke:LINE,'stroke-width':2.6});
+ const t=11*MS,bar=d=>line(x+dir*d,y-t,x+dir*d,y+t);
+ const ring=d=>mk('circle',{cx:x+dir*d,cy:y,r:7*MS,fill:'white',stroke:LINE,'stroke-width':2.6});
+ if(k==='1'){bar(12);bar(23);}else if(k==='Z1'){bar(12);ring(33);}else{
+  line(x,y-t,x+dir*23,y);line(x,y+t,x+dir*23,y);line(x,y,x+dir*23,y);
+  if(k==='M1')bar(36);else ring(38);
+ }
 }
-function edge(b,toward){ // box b {x,y,w,h} centre-based; exit point toward a point
-  const dx=toward[0]-b.x,dy=toward[1]-b.y,s=Math.min(Math.abs((b.w/2)/(dx||1e-9)),Math.abs((b.h/2)/(dy||1e-9)));
-  return[b.x+dx*s,b.y+dy*s];}
-function link(A,B,ka,kb,o={}){ // straight line between two boxes, markers at both ends
-  const a=edge(A,[B.x+(o.bx||0),B.y+(o.by||0)]),b=edge(B,[A.x+(o.ax||0),A.y+(o.ay||0)]);
-  const ax=o.ao?[A.x+o.ao[0],A.y+o.ao[1]]:a, bx=o.bo?[B.x+o.bo[0],B.y+o.bo[1]]:b;
-  mk('line',{x1:ax[0],y1:ax[1],x2:bx[0],y2:bx[1],stroke:LINE,'stroke-width':2.2});
-  const L=Math.hypot(bx[0]-ax[0],bx[1]-ax[1]);
-  return()=>{marker(ax,(bx[0]-ax[0])/L,(bx[1]-ax[1])/L,ka);marker(bx,(ax[0]-bx[0])/L,(ax[1]-bx[1])/L,kb);};
+function legend(){
+ mk('line',{x1:48,y1:963,x2:1872,y2:963,stroke:'#c8d2dc'});
+ txt(48,1002,'Endpoint = number of adjacent records for one record at the other end.',{fs:22,fw:600});
+ [['1','exactly one'],['Z1','zero or one'],['M0','zero or many'],['M1','one or many']].forEach(([k,label],i)=>{
+  const x=60+i*456;mk('line',{x1:x,y1:1040,x2:x+65,y2:1040,stroke:LINE,'stroke-width':2.6});marker(x,1040,1,k);
+  txt(x+82,1047,MULT[k]+'  '+label,{fs:21});
+ });
 }
-function ortho(pts,ka,kb){ // orthogonal route; first/last points sit on box edges
-  mk('polyline',{points:pts.map(q=>q.join(',')).join(' '),fill:'none',stroke:LINE,'stroke-width':2.2});
-  const u=(p,q)=>{const L=Math.hypot(q[0]-p[0],q[1]-p[1]);return[(q[0]-p[0])/L,(q[1]-p[1])/L];};
-  const n=pts.length;return()=>{const a=u(pts[0],pts[1]),b=u(pts[n-1],pts[n-2]);marker(pts[0],a[0],a[1],ka);marker(pts[n-1],b[0],b[1],kb);};
+function box(id,x,y,w,h){
+ const st=E[id][0],c=STORES[st][1];
+ mk('rect',{x,y,width:w,height:h,rx:10,fill:'#fff',stroke:c,'stroke-width':3});
+ mk('rect',{x,y,width:10,height:h,fill:c});
+ txt(x+26,y+35,ename(id),{fs:25,fw:700,ff:PHYS?MONO:undefined,fill:c});
+ txt(x+26,y+65,st+'  '+STORES[st][0],{fs:21,fill:'#526273'});
 }
-
-// Relationship names (SAD 8e Ch. 5, Step 3; both directions as in Fig. 10-8, "Places / Is Placed By"): the first
-// name reads from the "one" (parent) side to the "many" (child) side, "a STORE employs EMPLOYEEs"; the second reads
-// back, "an EMPLOYEE is employed by a STORE". The pair straddles the line: first above (or left of) it, second below
-// (or right). rot: written along a vertical line.
-const REV={'employs':'is employed by','owns':'is owned by','schedules':'is scheduled at','books':'is booked by',
-  'handles':'is handled by','undergoes':'is performed on','takes in':'is taken in by','works on':'is assigned to',
-  'leads to':'results from','tracks':'belongs to','generates':'is generated for','receives':'is received for',
-  'uses':'is used on','is included in':'includes','appears in':'is stock of','holds':'is held by','logs':'is logged for',
-  'appears on':'lists','provides':'is provided by','fulfills':'is fulfilled by','issues':'is issued by',
-  'contains':'is contained in','supplies':'is supplied by','changes':'is made by','decides':'is decided by',
-  'records':'is recorded by','creates':'is created by','approves':'is approved by',
-  'sends notification for':'has notification sent by','itemizes':'is itemized on','times':'is timed by'};
-function rel(x,y,s,o={}){
-  if(!(s in REV))throw new Error('no reverse name for '+s);
-  const d=o.gap||14;
-  [s,REV[s]].forEach((t,i)=>{
-    const a={x,y:y+(i?d:-d),'font-size':19,'font-weight':600,'font-style':'italic','text-anchor':o.anchor||'middle','dominant-baseline':'central',
-      fill:'#7a3b00',stroke:'#fff','stroke-width':6,'stroke-linejoin':'round','paint-order':'stroke'};
-    if(o.rot)a.transform=`rotate(-90 ${x} ${y})`;
-    mk('text',a).textContent=t;});}
-
-function header(title,sub){
-  txt(40,48,title,{fs:34,fw:700,fill:'#1f4e79'});
-  if(sub)txt(40,84,sub,{fs:20,fill:'#555'});
+function relationships(n){
+ const [hub,title,select,inbound]=PAGES[n-1],rs=RELS.filter(select);
+ header(`QuickPhone - ${PHYS?'Physical':'Logical'} ERD: ${title}`,`Relationship detail ${n} of ${PAGES.length}. Read the upper verb left to right; read the lower verb right to left. Each connector names its FK role.`);
+ const groups=[];rs.forEach(r=>{const id=inbound?r.a:r.b;let g=groups.find(g=>g.id===id);if(!g){g={id,rs:[]};groups.push(g);}g.rs.push(r);});
+ const step=Math.min(180,760/rs.length),start=170+(760-step*rs.length)/2;
+ const left=60,lw=425,right=1435,rw=425;
+ const ports=[];let index=0;
+ groups.forEach(g=>{const y=start+index*step,h=step*g.rs.length-14;
+  box(g.id,inbound?left:right,y,inbound?lw:rw,h);
+  g.rs.forEach(r=>{ports.push({r,y:start+(index+.5)*step});index++;});
+ });
+ box(hub,inbound?right:left,start,inbound?rw:lw,step*rs.length-14);
+ ports.forEach(({r,y})=>{
+  const a=left+lw,b=right;
+  mk('line',{x1:a,y1:y,x2:b,y2:y,stroke:LINE,'stroke-width':2.6});
+  marker(a,y,1,r.ka);marker(b,y,-1,r.kb);
+  txt(a+62,y-11,MULT[r.ka],{fs:23,fw:700,fill:LINE});
+  txt(b-62,y-11,MULT[r.kb],{fs:23,fw:700,anchor:'end',fill:LINE});
+  const mid=(a+b)/2;
+  txt(mid,y-18,r.verb+'  →',{fs:24,fw:600,anchor:'middle',fill:'#704214'});
+  txt(mid,y+32,'←  '+r.back,{fs:22,anchor:'middle',fill:'#704214'});
+  const key=PHYS?r.f:r.f.split(' + ').map(camel).join(' + ');
+  txt(mid,y+60,'FK: '+key,{fs:20,anchor:'middle',ff:MONO,fill:'#526273'});
+ });
+ legend();
 }
-
-// =================== overview ===================
 function overview(){
-  header(PHYS?'QuickPhone — Physical ERD overview: 21 tables in 7 DFD data stores':'QuickPhone — Logical ERD overview: 21 entities in 7 DFD data stores',
-    'Each shaded box is a DFD data store holding exactly these entities. Each line is named both ways: top or left from the "one" side, bottom or right back from the "many" side.');
-  const C=(id,x,y,w,h,px=14)=>{const [nm,col]=STORES[id];   // px: where the store label sits, clear of the lines
-    mk('rect',{x,y,width:w,height:h,rx:16,fill:col,'fill-opacity':0.07,stroke:col,'stroke-width':2.5,'stroke-dasharray':'10 6'});
-    mk('rect',{x:x+px,y:y-16,width:nm.length*11.5+70,height:32,rx:8,fill:col});
-    txt(x+px+12,y+7,id+'  '+nm,{fs:19,fw:700,fill:'#fff'});};
-  C('D7',40,145,560,145);C('D1',660,120,560,170);C('D2',1280,120,615,170);
-  C('D3',40,400,1840,250,180);
-  C('D4',40,725,820,330,520);C('D5',920,725,560,330);C('D6',1540,725,340,330);
-  const B={};const box=(id,x,y,w=240,h=62)=>{const col=STORES[E[id][0]][1];B[id]={x,y,w,h};
-    mk('rect',{x:x-w/2,y:y-h/2,width:w,height:h,rx:8,fill:'#fff',stroke:col,'stroke-width':3});
-    mk('rect',{x:x-w/2,y:y-h/2,width:10,height:h,fill:col});
-    txt(x+4,y+8,ename(id),{fs:21,fw:700,anchor:'middle',ff:PHYS?MONO:undefined});};
-  // Tables with no foreign-key line sit on the top edge of their store container, so the lines below stay clear.
-  const chip=(id,x,w)=>{const col=STORES[E[id][0]][1];
-    mk('rect',{x,y:98,width:w,height:40,rx:8,fill:'#fff',stroke:col,'stroke-width':3});mk('rect',{x,y:98,width:10,height:40,fill:col});
-    txt(x+w/2+4,124,ename(id),{fs:21,fw:700,anchor:'middle',ff:PHYS?MONO:undefined});};
-  chip('audit_event',55,235);chip('screen_access',350,235);chip('device_model',975,200);
-  // Boxes are spaced so every relationship line has room for its two names.
-  box('store',135,205,170);box('employee',490,205,210);
-  box('customer',780,205,180);box('device',1120,205,180);
-  box('appointment',1545,205,220);box('repair_type',1800,205,154);
-  box('job_status_history',320,470,300);box('quote',250,600,180);box('quote_line',700,614,210,52);
-  box('repair_job',960,525,400,80);
-  box('payment',1600,470);box('job_part',1600,585);
-  box('part',200,835,200);box('store_part_stock',600,835,280);box('inventory_txn',600,990,260);
-  box('purchase_order',1200,835,300);box('po_line',1200,990,220);
-  box('supplier',1710,835,230);
-  const gl=mk('g',{}),gb=mk('g',{});
-  // draw lines below boxes: move boxes group after
-  const svg=document.getElementById('s');
-  const R=[];root=gl;
-  R.push(link(B.store,B.employee,'1','M0'));
-  R.push(link(B.customer,B.device,'1','M0'));
-  // Horizontal runs between the top row and D3 are 30 px apart so each pair of names fits between them.
-  R.push(ortho([[740,236],[740,280],[1470,280],[1470,236]],'1','M0'));               // customer → appointment
-  R.push(ortho([[1180,236],[1180,340],[1000,340],[1000,485]],'1','M0'));            // device → repair_job
-  R.push(ortho([[1630,236],[1630,370],[1120,370],[1120,485]],'Z1','Z1'));           // appointment → repair_job
-  R.push(ortho([[460,236],[460,310],[1600,310],[1600,236]],'Z1','M0'));             // employee (technician, optional) → appointment
-  R.push(ortho([[540,236],[540,340],[890,340],[890,485]],'Z1','M0'));               // employee (assigned tech, optional) → repair_job
-  R.push(ortho([[100,236],[100,710],[480,710],[480,804]],'1','M0'));                // store → store_part_stock
-  R.push(ortho([[150,236],[150,690],[1230,690],[1230,804]],'1','M0'));              // store → purchase_order
-  R.push(ortho([[200,236],[200,370],[790,370],[790,485]],'1','M0'));                // store → repair_job
-  R.push(ortho([[190,174],[190,150],[1500,150],[1500,174]],'1','M0'));              // store → appointment
-  R.push(link(B.repair_type,B.appointment,'Z1','M0'));                              // repair_type (optional) → appointment
-  R.push(link(B.repair_job,B.job_status_history,'1','M1'));
-  R.push(link(B.repair_job,B.quote,'1','M0'));
-  R.push(link(B.quote,B.quote_line,'1','M1'));
-  R.push(ortho([[300,804],[300,664],[700,664],[700,640]],'1','M0'));                 // part to quote_line
-  R.push(link(B.repair_job,B.payment,'1','M0'));
-  R.push(link(B.repair_job,B.job_part,'1','M0'));
-  R.push(link(B.part,B.store_part_stock,'1','M0'));
-  R.push(link(B.store_part_stock,B.inventory_txn,'1','M0'));
-  R.push(ortho([[200,866],[200,1030],[1050,1030],[1050,990],[1090,990]],'1','M0'));            // part → po_line
-  R.push(ortho([[250,804],[250,700],[1500,700],[1500,616]],'1','M0'));              // part → job_part
-  R.push(link(B.purchase_order,B.po_line,'1','M1'));
-  R.push(ortho([[1290,804],[1290,680],[1680,680],[1680,616]],'Z1','M0'));          // purchase_order → job_part
-  R.push(ortho([[1595,835],[1350,835]],'1','M0'));                                 // supplier → purchase_order
-  R.push(ortho([[1640,866],[1640,1045],[150,1045],[150,866]],'Z1','M0'));          // supplier → part (default)
-  root=gb;
-  // boxes on top of lines
-  svg.appendChild(gl);svg.appendChild(gb);
-  root=svg;R.forEach(f=>f());
-  // re-draw boxes on top
-  root=svg;Object.entries(B).forEach(([id,b])=>{const col=STORES[E[id][0]][1];
-    mk('rect',{x:b.x-b.w/2,y:b.y-b.h/2,width:b.w,height:b.h,rx:8,fill:'#fff',stroke:col,'stroke-width':3});
-    mk('rect',{x:b.x-b.w/2,y:b.y-b.h/2,width:10,height:b.h,fill:col});
-    txt(b.x+4,b.y+8,ename(id),{fs:21,fw:700,anchor:'middle',ff:PHYS?MONO:undefined});});
-  // relationship verbs, parent → child
-  [[302,205,'employs'],[950,205,'owns'],[1225,150,'schedules'],
-   [1300,280,'books'],[1530,310,'handles'],[1689,152,'times'],
-   [590,370,'takes in'],[760,340,'works on'],[1090,340,'undergoes'],[1450,370,'leads to'],
-   [610,480,'tracks'],[520,553,'generates'],[467,606,'itemizes'],[312,742,'appears on','start'],[1320,478,'receives'],[1320,580,'uses'],
-   [496,765,'holds','start'],[1214,765,'issues','end'],[1516,640,'is included in','start'],[1696,640,'supplies','start'],
-   [380,835,'appears in'],[612,912,'logs','start'],[216,950,'appears on','start'],
-   [1212,912,'contains','start'],[1472,835,'fulfills'],[1648,955,'provides','start']]
-   .forEach(([x,y,s,a])=>rel(x,y,s,{anchor:a}));
-  // audit note
-  txt(40,1074,'Not drawn: audit links to EMPLOYEE (FKs on the detail slides). Boxes on a container’s top edge have no line: DEVICE_MODEL values are copied into DEVICE at check-in; SCREEN_ACCESS holds the Owner’s per-role screen overrides.',{fs:17,fill:'#555'});
+ header(`QuickPhone - ${PHYS?'Physical':'Logical'} ERD`, '22 entities in 7 DFD stores. The following relationship pages replace the crowded single-sheet connectors.');
+ Object.entries(STORES).forEach(([id,[name,c]],i)=>{
+  const x=48+(i%2)*925,y=135+Math.floor(i/2)*176;
+  mk('rect',{x,y,width:895,height:156,rx:10,fill:c,'fill-opacity':.06,stroke:c,'stroke-width':2});
+  txt(x+22,y+34,id+'  '+name,{fs:25,fw:700,fill:c});
+  const names=Object.keys(E).filter(k=>E[k][0]===id).map(ename);let line='',row=0;
+  names.forEach(name=>{if((line+'  '+name).length>59){txt(x+22,y+73+row*30,line,{fs:21,ff:MONO});row++;line='';}line+=(line?', ':'')+name;});
+  txt(x+22,y+73+row*30,line,{fs:21,ff:MONO});
+ });
+ txt(980,712,'How to use this set',{fs:27,fw:700,fill:'#1f4e79'});
+ txt(980,752,'Pages 2-14: named relationships and endpoint counts.',{fs:23});
+ txt(980,789,'Pages 15-18: full attributes, identifiers and key flags.',{fs:23});
+ txt(48,890,'No entity repeats within a relationship diagram. Reference entities reappear on separate pages.',{fs:23});
+ txt(48,928,'DEVICE_MODEL describes DEVICE through an optional key; type, brand and model are also copied into DEVICE.',{fs:23});
+ legend();
+}
+function attributes(n){
+ header(`QuickPhone - ${PHYS?'Physical':'Logical'} ERD: attributes ${n} of 4`, 'Attribute reference. Relationship lines, endpoint counts and FK roles are on pages 2-14.');
+ const pos={1:[['store',40,130],['employee',40,530],['repair_type',660,130],['appointment',660,360],['screen_access',660,700],['customer',1280,130],['device',1280,470],['device_model',1280,790]],
+ 2:[['job_status_history',40,130],['quote',40,488],['quote_line',40,806],['repair_job',660,130],['payment',1280,130],['job_part',1280,530]],
+ 3:[['supplier',40,130],['part',40,470],['store_part_stock',660,130],['inventory_txn',660,420],['purchase_order',1280,130],['po_line',1280,560]],
+ 4:[['audit_event',40,130]]}[n];
+ pos.forEach(([id,x,y])=>table(id,x,y));
+ const HEADS=['Notation and scope','Lifecycle rules','Physical notes'];
+ const note=(x,y,lines)=>lines.forEach((s,i)=>txt(x,y+i*31,s,HEADS.includes(s)?{fs:22,fw:700,fill:'#1f4e79'}:{fs:21,fill:'#526273'}));
+ if(n===1)note(40,915,[PHYS?'employee.store_id is the home store.':'Employee StoreID is the home store.','The Owner can see both stores.','Home-store Manager scope is a team decision.']);
+ if(n===2)note(1280,850,PHYS?['D marks stored derived values:','job status = latest history status;','quote total = labor + parts.','The logical model omits these.']:['The logical model omits derived','job status and quote total (3NF).']);
+ if(n===3)note(40,850,PHYS?['D: stock quantity = sum of stock changes.','Stored quantity is updated with its history.','CK checked value; NN not null.']:['Stock quantity is derived from transactions.','It is omitted from the logical model (3NF).']);
+ if(n===4)note(660,160,[
+  'Notation and scope','1 = exactly one; 0..1 = optional single record; 0..* = zero or many.',
+  'A nullable FK gives 0..1 at the referenced endpoint.',
+  'A unique FK limits the opposite endpoint to 0..1 (appointment to job).',
+  'Optional fields and FK roles remain visible on the relationship pages.','',
+  'Lifecycle rules','Logical: each checked-in job has one or more status history rows.',
+  'Physical: a foreign key alone does not require a child row.',
+  'A draft purchase order may have no lines; submission requires a line.',
+  'A labor-only quote may have no quote lines.',
+  'A paid payment has no void actor; a void requires actor, time and reason.','',
+  ...(PHYS?['Physical notes','D = deliberately stored derived value; CK = checked value; NN = not null.',
+  'Device passcodes are encrypted. Booking duration is copied from repair type.',
+  'Stock history is grouped by the store_id + part_id balance key.','']:[]),
+  'Method: SAD 8e, Ch. 5 and Ch. 10. Existing schema and business rules retained.'
+ ]);
+ mk('line',{x1:40,y1:1034,x2:1880,y2:1034,stroke:'#c8d2dc'});
+ txt(40,1066,PHYS?'Key: PK primary key · FK foreign key (→ referenced table) · UK unique · CK check constraint · IX index · NN not null · D stored derived value'
+  :'Key: PK identifier · FK foreign key (→ referenced entity) · UK alternate identifier (unique)',{fs:20,fill:'#526273'});
+}
+// =================== full sheet: every table, attribute and relationship on one page ===================
+// Layout and orthogonal routing come from ELK (elkjs, injected by render.cjs), so relationship names get their
+// own space and never sit on a table. Lines run from the parent's primary key to the child's FK row.
+async function full(){
+ if(!window.ELK)throw Error('ELK not loaded: render with planning/sources/render.cjs');
+ TWD=PHYS?600:470;MS=.7;
+ const M=40,TOP=150;
+ // Each relationship leaves its parent through its own port on the right edge, so no two lines share a
+ // segment. Pass 1 lays out the graph; pass 2 orders each parent's ports by where the child ended up.
+ const meas=(s,fs,fw)=>{const t=txt(0,0,s,{fs,fw});const w=t.getBBox().width;t.remove();return w;};
+ const H0=id=>HD+cols(id).length*RH+8;
+ const build=order=>{
+  const nodes=Object.keys(E).map(id=>{const cs=cols(id),h=H0(id),ports=[];
+   const out=RELS.map((r,i)=>i).filter(i=>RELS[i].a===id);
+   if(order)out.sort((i,j)=>order[i]-order[j]);
+   const gap=Math.min(26,(h-HD-16)/Math.max(1,out.length)),y0=HD+RH/2;
+   out.forEach((i,k)=>ports.push({id:'o'+i,x:TWD,y:y0+k*gap,width:1,height:1,layoutOptions:{'elk.port.side':'EAST'}}));
+   RELS.forEach((r,i)=>{if(r.b!==id)return;const fs=r.f.split(' + ').map(f=>cs.findIndex(c=>c[1]===f));
+    ports.push({id:'i'+i,x:-1,y:HD+(fs[0]+fs[fs.length-1])/2*RH+RH/2,width:1,height:1,layoutOptions:{'elk.port.side':'WEST'}});});
+   return{id,width:TWD,height:h,ports,layoutOptions:{'elk.portConstraints':'FIXED_POS'}};});
+  const edges=RELS.map((r,i)=>({id:'e'+i,sources:['o'+i],targets:['i'+i],
+   labels:[{id:'l'+i,text:r.verb,width:Math.max(meas(r.verb,19,700),meas(r.back,19,400))+16,height:52}]}));
+  return{id:'root',children:nodes,edges,layoutOptions:{
+   'elk.algorithm':'layered','elk.direction':'RIGHT','elk.edgeRouting':'ORTHOGONAL',
+   'elk.spacing.nodeNode':'50','elk.layered.spacing.nodeNodeBetweenLayers':'90',
+   'elk.layered.spacing.edgeNodeBetweenLayers':'55','elk.layered.spacing.edgeEdgeBetweenLayers':'26',
+   'elk.spacing.edgeEdge':'26','elk.spacing.edgeNode':'30',
+   'elk.spacing.edgeLabel':'6','elk.edgeLabels.placement':'CENTER','elk.layered.edgeLabels.sideSelection':'ALWAYS_UP',
+   'elk.layered.nodePlacement.strategy':'BRANDES_KOEPF','elk.layered.considerModelOrder.strategy':'NODES_AND_EDGES',
+   'elk.layered.mergeEdges':'false','elk.separateConnectedComponents':'false'}};};
+ const elk=new ELK(),g1=await elk.layout(build());
+ const at={};g1.children.forEach(n=>{const p=n.ports.filter(p=>p.id[0]==='i');p.forEach(q=>at[+q.id.slice(1)]=n.y+q.y);});
+ const g=await elk.layout(build(at));
+ W=Math.max(1920,Math.ceil(g.width)+2*M);H=Math.ceil(g.height)+TOP+170;
+ const svg=document.getElementById('s');svg.setAttribute('width',W);svg.setAttribute('height',H);svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+ mk('rect',{x:0,y:0,width:W,height:H,fill:'#fff'});
+ header(PHYS?'QuickPhone - Physical ERD: 22 tables with all columns, keys and relationships'
+  :'QuickPhone - Logical ERD: 22 entities with all attributes, identifiers and relationships',
+  'Each line runs from the parent table to the foreign-key row of the child table (crow’s-foot end). Bold name reads parent to child; the name below reads child to parent.');
+ const ox=M,oy=TOP;
+ // lines first, then tables over them, then names on top
+ const ends=[];
+ g.edges.forEach((e,i)=>{const r=RELS[i],s=e.sections[0],pts=[s.startPoint,...(s.bendPoints||[]),s.endPoint].map(p=>[p.x+ox,p.y+oy]);
+  mk('polyline',{points:pts.map(p=>p.join(',')).join(' '),fill:'none',stroke:LINE,'stroke-width':2.4,'stroke-linejoin':'round'});
+  ends.push([pts[0],1,r.ka],[pts[pts.length-1],-1,r.kb]);});
+ g.children.forEach(n=>table(n.id,n.x+ox,n.y+oy));
+ ends.forEach(([[x,y],d,k])=>marker(x,y,d,k));
+ g.edges.forEach((e,i)=>{const r=RELS[i],l=e.labels[0],cx=l.x+ox+l.width/2,y=l.y+oy;
+  mk('rect',{x:l.x+ox,y,width:l.width,height:l.height,rx:4,fill:'#fff','fill-opacity':.92});
+  txt(cx,y+21,r.verb,{fs:19,fw:700,anchor:'middle',fill:'#704214'});
+  txt(cx,y+45,r.back,{fs:19,anchor:'middle',fill:'#704214'});});
+ // key and endpoint legend
+ const ly=H-120;mk('line',{x1:M,y1:ly,x2:W-M,y2:ly,stroke:'#c8d2dc'});
+ [['1','exactly one'],['Z1','zero or one'],['M0','zero or many'],['M1','one or many']].forEach(([k,label],i)=>{
+  const x=M+20+i*330;mk('line',{x1:x,y1:ly+40,x2:x+65,y2:ly+40,stroke:LINE,'stroke-width':2.6});marker(x,ly+40,1,k);
+  txt(x+82,ly+47,MULT[k]+'  '+label,{fs:21});});
+ txt(M,ly+92,(PHYS?'PK primary key · FK foreign key (→ referenced table) · UK unique · CK check constraint · IX index · NN not null · D stored derived value (quote total, job status, stock on hand).'
+  :'PK identifier · FK foreign key (→ referenced entity) · UK alternate identifier. Derived values (quote total, job status, stock on hand) are omitted (3NF).'),{fs:21,fill:'#526273'});
+}
+async function render(){
+ root=document.getElementById('s');
+ if(VIEW==='full'){await full();const st=document.createElement('style');st.textContent=`@page{size:${W}px ${H}px;margin:0}`;document.head.appendChild(st);document.title='done';return;}
+ const st=document.createElement('style');st.textContent='@page{size:1920px 1080px;margin:0}';document.head.appendChild(st);
+ mk('rect',{x:0,y:0,width:1920,height:1080,fill:'#fff'});
+ if(VIEW.startsWith('r'))relationships(+VIEW.slice(1));
+ else if(['1','2','3','4'].includes(VIEW))attributes(+VIEW);
+ else overview();
+ document.title='done';
 }
 
-// =================== detail slides ===================
-const TWD=560,HD=44,RH=30;
+let TWD=600;const HD=44,RH=30;
 function table(id,x,y){const [st]=E[id],[sn,col]=STORES[st],cs=cols(id),h=HD+cs.length*RH+8;
   mk('rect',{x,y,width:TWD,height:h,fill:'#fff',stroke:col,'stroke-width':2.5,rx:6});
   mk('rect',{x,y,width:TWD,height:HD,fill:col,rx:6});mk('rect',{x,y:y+HD-8,width:TWD,height:8,fill:col});
   txt(x+14,y+31,ename(id),{fs:23,fw:700,fill:'#fff',ff:MONO});
-  txt(x+TWD-12,y+30,st+' '+sn,{fs:17,fw:700,fill:'#fff',anchor:'end'});
+  txt(x+TWD-12,y+30,st+' '+sn,{fs:19,fw:700,fill:'#fff',anchor:'end'});
   cs.forEach((c,i)=>{const ry=y+HD+i*RH;
     if(c[0].startsWith('PK'))mk('rect',{x:x+1.5,y:ry,width:TWD-3,height:RH,fill:'#fff6d6'});
     if(i>0)mk('line',{x1:x+1.5,y1:ry,x2:x+TWD-1.5,y2:ry,stroke:'#e4e4e4'});
     let [kk,...ref]=c[0].split(' ');
     if(!PHYS)kk=kk.split(',').filter(k=>k!=='CK'&&k!=='IX').join(','); // logical: identifiers and keys only
-    txt(x+10,ry+21,kk,{fs:16,fw:700,fill:kk.includes('PK')?'#8a5a00':kk.includes('FK')?'#1f4e79':'#666'});
-    txt(x+100,ry+21,PHYS?c[1]:camel(c[1]),{fs:19,fw:c[0].startsWith('PK')?700:400,ff:MONO,fill:'#1a1a1a'});
-    if(PHYS)txt(x+315,ry+21,c[2],{fs:17,ff:MONO,fill:'#444'});            // logical: no data types
+    txt(x+10,ry+21,kk,{fs:19,fw:700,fill:kk.includes('PK')?'#8a5a00':kk.includes('FK')?'#1f4e79':'#666'});
+    txt(x+80,ry+21,PHYS?c[1]:camel(c[1]),{fs:19,fw:c[0].startsWith('PK')?700:400,ff:MONO,fill:'#1a1a1a'});
+    if(PHYS)txt(x+302,ry+21,c[2],{fs:19,ff:MONO,fill:'#444'});            // logical: no data types
+    // Right-hand columns: what an FK references (or a column note), then NN / D.
     const rn={'appt.':'appointment','purch._order':'purchase_order','stock':'store_part_stock'}[ref.join(' ')]||ref.join(' ');
-    if(ref.length)txt(x+TWD-10,ry+21,'→ '+(PHYS?rn:rn.toUpperCase()),{fs:15,it:1,fill:'#1f4e79',anchor:'end'});
-    else if(c[4]===2)txt(x+TWD-10,ry+21,'derived · NN',{fs:14,fw:700,fill:'#b0503a',anchor:'end'});
-    else if(c[5])txt(x+TWD-10,ry+21,c[5],{fs:14,fw:700,fill:'#b0503a',anchor:'end'});
-    else if(c[3]&&PHYS)txt(x+TWD-10,ry+21,'NN',{fs:14,fw:700,fill:'#999',anchor:'end'});
+    const flagX=x+TWD-10, noteX=PHYS?x+TWD-52:flagX;
+    if(ref.length)txt(noteX,ry+21,'→ '+ename(rn),{fs:19,it:1,fill:'#1f4e79',anchor:'end'});
+    else if(c[5]&&PHYS)txt(noteX,ry+21,c[5],{fs:19,it:1,fill:'#b0503a',anchor:'end'});
+    if(c[4]===2&&PHYS)txt(noteX,ry+21,'D  derived',{fs:19,fw:700,fill:'#b0503a',anchor:'end'});
+    if(c[3]&&PHYS)txt(flagX,ry+21,'NN',{fs:19,fw:700,fill:'#888',anchor:'end'});
   });
   return{x,y,w:TWD,h,row:n=>y+HD+cs.findIndex(c=>c[1]===n)*RH+RH/2};
 }
-function detail(n){
-  if(n===4){
-    header(`QuickPhone — ${PHYS?'Physical':'Logical'} ERD detail 4 of 4: security audit`, 'AUDIT_EVENT belongs only to D7. PAYMENT belongs only to D3. Reference entities repeat across pages, never within a diagram.');
-    const a=table('employee',50,130),b=table('audit_event',680,130),c=table('store',1310,130),d=table('payment',1310,550);
-    ortho([[610,a.row('employee_id')],[645,a.row('employee_id')],[645,b.row('actor_id')],[680,b.row('actor_id')]],'Z1','M0')();
-    ortho([[1310,c.row('store_id')],[1275,c.row('store_id')],[1275,b.row('store_id')],[1240,b.row('store_id')]],'Z1','M0')();
-    ortho([[330,130+a.h],[330,920],[1590,920],[1590,550+d.h]],'Z1','M0')();
-    txt(645,110,'performs / identifies actor',{fs:19});txt(1510,110,'scopes / belongs to',{fs:19});
-    txt(960,950,'voids / voided by (optional actor per payment)',{fs:19,anchor:'middle'});
-    txt(50,1000,'Paid: no void details. Voided: actor, time and nonblank reason required; excluded from paid totals and receipts.',{fs:22});
-    txt(50,1040,'Events are read-only in the app and ORM. No credentials/passcodes. Database administrators retain direct authority.',{fs:22});
-    return;
-  }
 
-  const T={},g={1:['Customers, devices, appointments, staff and stores','D1 Customers & Devices · D2 Appointments · D7 Staff & Stores'],
-    2:['Repair jobs','D3 Repair Jobs: the job, its status history, quotes and their parts, payment and parts used'],
-    3:['Parts, purchasing and suppliers','D4 Parts Inventory · D5 Purchase Orders · D6 Suppliers'],4:['Security audit and payment corrections','D7 Staff & Stores · D3 Repair Jobs']}[n];
-  header(`QuickPhone — ${PHYS?'Physical':'Logical'} ERD detail ${n} of 4: ${g[0]}`,g[1]+'.   PK primary key · FK foreign key (→ table) · UK unique'+(PHYS?' · CK checked value list · NN not null':''));
-  const note=(x,y,lines)=>lines.forEach((s,i)=>txt(x,y+i*27,s,{fs:19,fill:i?'#444':'#1f4e79',fw:i?400:700}));
-  if(n==1)note(60,915,['Assumption to confirm with the owner',
-    'StoreID is each employee\'s home store. The Owner role sees both stores;',
-    'a Manager works in their home store only (team, Oct 28; to confirm).']);
-  if(n==2)note(1300,820,PHYS?['Derived columns (denormalized on purpose)',
-    'status = latest job_status_history row;',
-    'total_amount = labor + parts. Stored so queues',
-    'load fast and an approved quote cannot drift;',
-    'the application keeps them in step. The logical',
-    'ERD omits them (3NF).']
-   :['Kept in 3NF: no derived attributes',
-    'Current status is the latest JOB_STATUS_HISTORY',
-    'row and a quote total is LaborAmount +',
-    'PartsAmount, so neither is stored here. The',
-    'physical model stores both as documented',
-    'denormalizations.']);
-  if(n==3)note(60,830,PHYS?['Derived column (denormalized on purpose)',
-    'quantity_on_hand = sum of quantity_change in',
-    'inventory_txn for the store and part. Stored so',
-    'stock checks are instant; every change still writes',
-    'a transaction. The logical ERD omits it (3NF).']
-   :['Kept in 3NF: no derived attributes',
-    'Quantity on hand is the sum of QuantityChange in',
-    'INVENTORY_TXN for the store and part, so it is',
-    'not stored here. The physical model stores it as',
-    'a documented denormalization.']);
-  const gl=mk('g',{}),R=[];
-  const c1=60,c2=680,c3=1300,r1=620,r2=1240,r3=1860;
-  if(n==1){
-    T.store=table('store',c1,140);T.employee=table('employee',c1,575);
-    T.repair_type=table('repair_type',c2,125);T.appointment=table('appointment',c2,380);
-    T.customer=table('customer',c3,140);T.device=table('device',c3,520);
-    T.device_model=table('device_model',c3,800);T.screen_access=table('screen_access',c2,700);
-    note(c2,958,['Lookup tables: no foreign-key line',
-      PHYS?'DEVICE_MODEL values are copied into device at check-in.':'DEVICE_MODEL values are copied into DEVICE at check-in.',
-      'Brand and model are unique together.',
-      'SCREEN_ACCESS: no row means the role keeps its default',
-      'access to that screen. Role and screen are unique together.']);
-    root=gl;
-    R.push(ortho([[c1,T.store.row('store_id')],[c1-30,T.store.row('store_id')],[c1-30,T.employee.row('store_id')],[c1,T.employee.row('store_id')]],'1','M0'));
-    R.push(ortho([[r1,T.store.row('store_id')],[650,T.store.row('store_id')],[650,T.appointment.row('store_id')],[c2,T.appointment.row('store_id')]],'1','M0'));
-    R.push(ortho([[r1,T.employee.row('employee_id')],[650,T.employee.row('employee_id')],[650,T.appointment.row('technician_id')],[c2,T.appointment.row('technician_id')]],'Z1','M0'));
-    R.push(ortho([[r3,T.customer.row('customer_id')],[r3+30,T.customer.row('customer_id')],[r3+30,T.device.row('customer_id')],[r3,T.device.row('customer_id')]],'1','M0'));
-    R.push(ortho([[c3,T.customer.row('customer_id')],[1270,T.customer.row('customer_id')],[1270,T.appointment.row('customer_id')],[r2,T.appointment.row('customer_id')]],'1','M0'));
-    const mid=(a,b)=>(a+b)/2;
-    const rtB=T.repair_type.y+T.repair_type.h,apT=T.appointment.y;
-    R.push(ortho([[960,rtB],[960,apT]],'Z1','M0'));R.push(()=>rel(1000,mid(rtB,apT),'times',{anchor:'start'}));
-    VERBS=[[30,mid(T.store.row('store_id'),T.employee.row('store_id')),'employs'],
-     [650,mid(T.store.row('store_id'),T.appointment.row('store_id')),'schedules'],
-     [650,mid(T.appointment.row('technician_id'),T.employee.row('employee_id')),'handles'],
-     [1890,mid(T.customer.row('customer_id'),T.device.row('customer_id')),'owns'],
-     [1270,mid(T.customer.row('customer_id'),T.appointment.row('customer_id')),'books']];
-  }else if(n==2){
-    // REPAIR_JOB sits between its children so each line has a segment of its own for the verb.
-    T.job_status_history=table('job_status_history',c1,130);T.quote=table('quote',c1,500);T.quote_line=table('quote_line',c1,830);
-    T.repair_job=table('repair_job',c2,330);
-    T.payment=table('payment',c3,130);T.job_part=table('job_part',c3,500);
-    root=gl;const r=T.repair_job.row('repair_job_id'),c=id=>T[id].row('repair_job_id');
-    R.push(ortho([[c2,r],[650,r],[650,c('job_status_history')],[r1,c('job_status_history')]],'1','M1'));
-    R.push(ortho([[c2,r],[650,r],[650,c('quote')],[r1,c('quote')]],'1','M0'));
-    R.push(ortho([[r2,r],[1270,r],[1270,c('payment')],[c3,c('payment')]],'1','M0'));
-    R.push(ortho([[r2,r],[1270,r],[1270,c('job_part')],[c3,c('job_part')]],'1','M0'));
-    R.push(ortho([[c1,T.quote.row('quote_id')],[30,T.quote.row('quote_id')],[30,T.quote_line.row('quote_id')],[c1,T.quote_line.row('quote_id')]],'1','M1'));
-    VERBS=[[30,(T.quote.row('quote_id')+T.quote_line.row('quote_id'))/2,'itemizes'],[650,(r+c('job_status_history'))/2,'tracks'],[650,(r+c('quote'))/2,'generates'],
-     [1270,(r+c('payment'))/2,'receives'],[1270,(r+c('job_part'))/2,'uses']];
-  }else{
-    T.supplier=table('supplier',c1,140);T.part=table('part',c1,480);
-    T.store_part_stock=table('store_part_stock',c2,140);T.inventory_txn=table('inventory_txn',c2,430);
-    T.purchase_order=table('purchase_order',c3,140);T.po_line=table('po_line',c3,570);
-    root=gl;
-    R.push(ortho([[c1,T.supplier.row('supplier_id')],[c1-30,T.supplier.row('supplier_id')],[c1-30,T.part.row('default_supplier_id')],[c1,T.part.row('default_supplier_id')]],'Z1','M0'));
-    // supplier → purchase_order (x 1250) and store_part_stock → inventory_txn (x 1270) use separate verticals
-    R.push(ortho([[r1,T.supplier.row('supplier_id')],[650,T.supplier.row('supplier_id')],[650,115],[1250,115],[1250,T.purchase_order.row('supplier_id')],[c3,T.purchase_order.row('supplier_id')]],'1','M0'));
-    R.push(ortho([[r1,T.part.row('part_id')],[650,T.part.row('part_id')],[650,T.store_part_stock.row('part_id')],[c2,T.store_part_stock.row('part_id')]],'1','M0'));
-    R.push(ortho([[r2,T.store_part_stock.row('store_id')],[1270,T.store_part_stock.row('store_id')],[1270,T.inventory_txn.row('part_id')],[r2,T.inventory_txn.row('part_id')]],'1','M0'));
-    R.push(ortho([[r1,T.part.row('part_id')],[635,T.part.row('part_id')],[635,1010],[1285,1010],[1285,T.po_line.row('part_id')],[c3,T.po_line.row('part_id')]],'1','M0'));
-    R.push(ortho([[r3,T.purchase_order.row('purchase_order_id')],[r3+30,T.purchase_order.row('purchase_order_id')],[r3+30,T.po_line.row('purchase_order_id')],[r3,T.po_line.row('purchase_order_id')]],'1','M1'));
-    const mid=(a,b)=>(a+b)/2;
-    VERBS=[[30,mid(T.supplier.row('supplier_id'),T.part.row('default_supplier_id')),'provides'],
-     [650,mid(T.part.row('part_id'),T.store_part_stock.row('part_id')),'appears in'],
-     [960,115,'fulfills',0],
-     [1270,mid(T.store_part_stock.row('store_id'),T.inventory_txn.row('part_id')),'logs'],
-     [960,1010,'appears on',0],
-     [1890,mid(T.purchase_order.row('purchase_order_id'),T.po_line.row('purchase_order_id')),'contains']];
-  }
-  const svg=document.getElementById('s');svg.insertBefore(gl,svg.children[1]);
-  root=svg;R.forEach(f=>f());
-  // verbs sit on their lines; most are on vertical segments, so they are written along the line
-  VERBS.forEach(([x,y,s,rot])=>rel(x,y,s,{rot:rot!==0}));
-}
-
-// =================== full sheet (3040x1860, documents) ===================
-// Every table on one sheet with all attributes, for the submitted models document. Same tables, keys and
-// flows as the slide set. Lines are routed through the gutters between columns.
-// Coordinates below are written for 160 px gutters; gx() widens each gutter to 240 px (sheet 3040 px wide) so
-// both relationship names fit between the crow's feet.
-function full(){
-  const gx=x=>{const k=Math.max(0,Math.min(3,Math.floor((x-40)/720))),l=x-40-720*k;return l<=560?x+80*k:600+800*k+(l-560)*1.5;};
-  const ortho=(pts,a,b)=>window.ortho(pts.map(([x,y])=>[gx(x),y]),a,b), rel=(x,y,t,o)=>window.rel(gx(x),y,t,o);
-  header(PHYS?'QuickPhone — Physical ERD (complete): 21 tables with all keys and attributes':'QuickPhone — Logical ERD (complete): 21 entities with identifiers and keys',
-    'One diagram for the whole data model. Each line is named both ways: top or left from the "one" side, bottom or right back from the "many" side.   PK primary key · FK foreign key (→ table) · UK unique'+(PHYS?' · CK checked value list · NN not null · derived = denormalized':''));
-  const place=[['store',40,130],['employee',40,470],['supplier',40,920],['purchase_order',40,1240],
-    ['appointment',760,130],['customer',760,500],['device',760,820],
-    ['repair_job',1480,130],['job_status_history',1480,890],['quote',1480,1170],['po_line',1480,1520],
-    ['payment',2200,130],['job_part',2200,550],['part',2200,860],['store_part_stock',2200,1250],['inventory_txn',2200,1470],
-    ['device_model',40,1880],['screen_access',760,1880],['quote_line',1480,1880],['repair_type',760,1280],['audit_event',2200,1880]];
-  const T={};place.forEach(([id,x,y])=>T[id]=table(id,gx(x),y));
-  const bot=id=>T[id].y+T[id].h, top=id=>T[id].y;
-  window.ortho([[T.employee.x+TWD,T.employee.row('employee_id')],[T.employee.x+TWD+90,T.employee.row('employee_id')],[T.employee.x+TWD+90,2250],[T.audit_event.x-50,2250],[T.audit_event.x-50,T.audit_event.row('actor_id')],[T.audit_event.x,T.audit_event.row('actor_id')]],'Z1','M0')();
-  window.ortho([[T.store.x,T.store.row('store_id')],[15,T.store.row('store_id')],[15,2300],[T.audit_event.x+280,2300],[T.audit_event.x+280,bot('audit_event')]],'Z1','M0')();
-  txt(1700,2240,'EMPLOYEE performs / AUDIT_EVENT identifies actor',{fs:22});
-  txt(1200,2325,'STORE scopes / AUDIT_EVENT belongs to (optional actor and store)',{fs:22});
-
-  // store and employee (one store employs many employees)
-  ortho([[300,362],[300,470]],'1','M0')();rel(300,416,'employs',{anchor:'middle'});
-  // store schedules appointments; employee handles appointments (technician)
-  ortho([[600,200],[760,200]],'1','M0')();rel(680,200,'schedules');
-  ortho([[600,540],[680,540],[680,330],[760,330]],'Z1','M0')();rel(680,430,'handles',{rot:true});
-  // customer books appointments and owns devices
-  // books runs up the right-hand gutter, clear of the two EMPLOYEE lines that cross the column below APPOINTMENT
-  ortho([[1320,559],[1350,559],[1350,219],[1320,219]],'1','M0')();rel(1350,334,'books',{rot:true});
-  ortho([[1000,732],[1000,820]],'1','M0')();rel(1000,776,'owns');
-  // a repair type times the appointments booked for it (optional): up the gutter right of the customer column
-  ortho([[1320,1340],[1375,1340],[1375,400],[1320,400]],'Z1','M0')();rel(1375,1000,'times',{rot:true});
-  // device undergoes repair jobs; appointment leads to repair job (optional)
-  ortho([[1320,880],[1400,880],[1400,494],[1480,494]],'1','M0')();rel(1400,690,'undergoes',{rot:true});
-  ortho([[1320,260],[1480,260]],'Z1','M0')();rel(1413,260,'leads to');
-  // repair job tracks history, generates quotes, receives payments, uses job parts
-  ortho([[1560,bot('repair_job')],[1560,top('job_status_history')]],'1','M1')();rel(1560,(bot('repair_job')+top('job_status_history'))/2,'tracks');
-  ortho([[1480,760],[1420,760],[1420,1320],[1480,1320]],'1','M0')();rel(1420,1030,'generates',{rot:true});
-  ortho([[2040,200],[2200,200]],'1','M0')();rel(2120,200,'receives');
-  ortho([[2040,500],[2200,500]],'1','M0')();rel(2120,500,'uses');
-  // part is used in job parts, appears in store stock and on PO lines; supplier provides parts
-  ortho([[2300,730],[2300,682]],'1','M0')();rel(2340,706,'is included in',{anchor:'start'});
-  ortho([[2300,1052],[2300,1120]],'1','M0')();rel(2340,1086,'appears in',{anchor:'start'});
-  ortho([[2300,1292],[2300,1340]],'1','M0')();rel(2340,PHYS?1316:1301,'logs',{anchor:'start'});
-  ortho([[2200,T.part.row('part_id')],[2140,T.part.row('part_id')],[2140,1600],[2040,1600]],'1','M0')();rel(2140,1250,'appears on',{rot:true});
-  ortho([[600,1146],[2170,1146],[2170,T.part.row('default_supplier_id')],[2200,T.part.row('default_supplier_id')]],'1','M0')();rel(900,1146,'provides');
-  // purchase orders fulfil from suppliers and contain PO lines
-  ortho([[300,1152],[300,1240]],'1','M0')();rel(340,1196,'fulfills',{anchor:'start'});
-  ortho([[600,1530],[1480,1530]],'1','M1')();rel(1040,1530,'contains');
-  // EMPLOYEE's other roles. Every foreign key is a relationship (SAD 8e Ch. 10, Step 4), so each gets its own line,
-  // routed through the gutter right of EMPLOYEE: upward to REPAIR_JOB, downward to the audit tables and PURCHASE_ORDER.
-  ortho([[600,580],[700,580],[700,440],[1480,440]],'Z1','M0')();rel(1000,440,'works on');                // assigned_tech_id (empty until assigned or claimed)
-  ortho([[600,610],[720,610],[720,470],[1480,470]],'Z1','M0')();rel(1200,470,'sends notification for');          // email_sent_by_id
-  ortho([[600,640],[750,640],[750,1098],[1480,1098]],'1','M0')();rel(1100,1098,'changes');               // changed_by_id
-  ortho([[600,670],[730,670],[730,1236],[1480,1236]],'Z1','M0')();rel(1200,1236,'decides');              // decision_by_id
-  ortho([[600,700],[710,700],[710,1489],[2200,1489]],'1','M0')();rel(1800,1489,'records');               // recorded_by_id
-  ortho([[600,725],[655,725],[655,1290],[600,1290]],'1','M0')();rel(655,980,'creates',{rot:true});      // created_by_id
-  ortho([[600,750],[620,750],[620,1330],[600,1330]],'Z1','M0')();rel(620,1230,'approves',{rot:true});   // approved_by_id
-  // Sprint 4: a quote itemizes into quote lines, and a part appears on quote lines. QUOTE_LINE sits in the bottom band;
-  // both lines run down the gutter right of the repair-job column and cross the order lines on the way.
-  ortho([[2040,T.quote.row('quote_id')],[2052,T.quote.row('quote_id')],[2052,T.quote_line.row('quote_id')],[2040,T.quote_line.row('quote_id')]],'1','M1')();rel(2052,1830,'itemizes',{rot:true});
-  ortho([[2200,T.part.row('part_id')],[2098,T.part.row('part_id')],[2098,T.quote_line.row('part_id')],[2040,T.quote_line.row('part_id')]],'1','M0')();rel(2098,1830,'appears on',{rot:true});
-  // a purchase order supplies the job parts that were waiting for it (JOB_PART.purchase_order_id, optional)
-  ortho([[480,1592],[480,1790],[2110,1790],[2110,640],[2200,640]],'Z1','M0')();rel(1300,1790,'supplies');
-  txt(40,2176,'Every foreign key is drawn as a relationship line. EMPLOYEE plays several roles: the technician assigned to (or claiming) a job or appointment, the sender of the pickup notification, and the person who changes a status, decides a quote, records a stock change, or creates or approves (a Manager) a purchase order.',{fs:16,fill:'#555'});
-  txt(40,2200,'APPOINTMENT.duration_minutes is copied from its REPAIR_TYPE at booking. DEVICE_MODEL and SCREEN_ACCESS have no foreign-key line to another table: device models are copied into DEVICE at check-in, and SCREEN_ACCESS rows override each role’s default access to a screen (updated_by_id is an audit link to EMPLOYEE).',{fs:17,fill:'#555'});
-}
-
-let VERBS=[];
-
-function render(){
-  const svg=document.getElementById('s');root=svg;
-  if(VIEW==='full'){W=3040;H=2350;svg.setAttribute('width',W);svg.setAttribute('height',H);svg.setAttribute('viewBox',`0 0 ${W} ${H}`);}
-  const st=document.createElement('style');st.textContent=`@page{size:${W}px ${H}px;margin:0}`;document.head.appendChild(st);
-  mk('rect',{x:0,y:0,width:W,height:H,fill:'#fff'});
-  if(VIEW==='full')full();else if(VIEW==='overview')overview();else detail(+VIEW);
-  document.title='done';
-}
-render();
+render().catch(e=>{document.body.innerHTML='<pre>'+e.stack+'</pre>';});
 </script></body></html>

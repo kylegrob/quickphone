@@ -2,13 +2,25 @@
 {% block title %}Repair jobs{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>Repair jobs</h1><p>{{ active_store.store_name }}</p></div>
-  <a class="btn primary" href="{% url 'checkin' %}">Check in a device</a>
+  <div><h1>Repair Jobs</h1><p>{{ active_store.store_name }} · find a job, record a customer decision, or follow pickup.</p></div>
+  <a class="btn primary" href="{% url 'checkin' %}#device-check-in">Check in a device</a>
 </div>
+<nav class="chips" aria-label="Repair job views" style="margin-bottom:18px">
+  <a class="chip {% if view == 'open' %}on{% endif %}" href="{% url 'jobs' %}?view=open">All open jobs</a>
+  {% if can_repair %}
+    <a class="chip" href="{% url 'jobs' %}?view=my">My work</a>
+    <a class="chip" href="{% url 'jobs' %}?view=claim">Open to claim</a>
+  {% endif %}
+  <a class="chip {% if view == 'answers' %}on{% endif %}" href="{% url 'jobs' %}?view=answers">Needs customer response</a>
+  <a class="chip {% if view == 'pickup' %}on{% endif %}" href="{% url 'jobs' %}?view=pickup">Ready for pickup</a>
+  <a class="chip {% if view == 'all' %}on{% endif %}" href="{% url 'jobs' %}?view=all">All jobs</a>
+</nav>
+{% if view == 'answers' %}<p class="muted">Record the customer's approval or decline on the job.</p>{% elif view == 'pickup' %}<p class="muted">Jobs ready for pickup or returned unrepaired.</p>{% elif view == 'all' %}<p class="muted">Closed and open jobs for this store.</p>{% else %}<p class="muted">Jobs that still need work or follow-up.</p>{% endif %}
 <div class="tiles status-tiles">
-  {% for s, n in counts.items %}<a class="tile" href="?status={{ s|urlencode }}"><span class="muted">{{ s }}</span><div class="n">{{ n }}</div></a>{% endfor %}
+  {% for s, n in counts.items %}<a class="tile" href="?view=open&status={{ s|urlencode }}"><span class="muted">{{ s }}</span><div class="n">{{ n }}</div></a>{% endfor %}
 </div>
 <form method="get" class="card" style="margin-bottom:22px">
+  <input type="hidden" name="view" value="{{ view }}">
   <div class="row" style="align-items:end">
     <div style="grid-column: span 2"><label for="q">Ticket number or phone</label><input type="search" id="q" name="q" value="{{ q }}" placeholder="QP-1049 or (919) 555-0142"></div>
     <div><label for="status">Status</label><select id="status" name="status">
@@ -29,7 +41,7 @@
       <td>{{ j.device }}<div class="part-sub">{{ j.reported_issue|truncatechars:60 }}</div></td>
       <td>{{ j.assigned_tech.first_name|default:"Open" }}</td>
       <td>{{ j.check_in_at|date:"M j, g:i A" }}</td>
-      <td><span class="pill {{ j.status|slugify }}">{{ j.status }}</span></td></tr>
+      <td><span class="pill {{ j.status|slugify }}">{{ j.status }}</span>{% if can_repair and j.status != 'Closed' %}{% if j.assigned_tech_id == user.pk or not j.assigned_tech_id and j.status == 'Checked In' %}<div><a class="small" href="{% url 'job_detail' j.pk %}?view=work">Open work</a></div>{% endif %}{% endif %}</td></tr>
   {% empty %}<tr><td colspan="6" class="muted">No jobs match.</td></tr>{% endfor %}
   </tbody>
 </table>

@@ -56,13 +56,24 @@ def quote_lines(post):
 
 
 def picker_parts(store, model="", post=None):
-    """Active parts with this store's stock and the form's ticked state, likely picks for the device first."""
+    """Active parts with stock and picker metadata for the selected device model."""
     stock = {s.part_id: s.quantity_on_hand for s in m.StorePartStock.objects.filter(store=store)}
-    parts = list(m.Part.objects.filter(active_flag=True))
+    parts = list(m.Part.objects.filter(active_flag=True).prefetch_related("compatible_models"))
+    model = (model or "").strip()
+    normalized_model = model.casefold()
     for p in parts:
+        linked_models = list(p.compatible_models.all())
+        linked_names = {entry.model.strip().casefold() for entry in linked_models}
         p.on_hand = stock.get(p.pk, 0)
         p.checked = bool(post and post.get(f"use_{p.pk}"))
+        p.compatibility_checked = bool(post and post.get(f"compatible_{p.pk}"))
         p.qty = max(to_int(post.get(f"qty_{p.pk}"), 1), 1) if post else 1
-    model = (model or "").lower()
-    parts.sort(key=lambda p: (not (p.device_model and p.device_model.lower() in model), p.part_name))
+        p.compatible_model_names = sorted(entry.model for entry in linked_models)
+        p.compatibility_keys = sorted(linked_names | ({p.device_model.strip().casefold()} if p.device_model else set()))
+        p.is_general = not p.device_model and not linked_models
+        p.is_model_match = bool(normalized_model and (
+            (p.device_model and p.device_model.strip().casefold() == normalized_model) or
+            normalized_model in linked_names
+        ))
+    parts.sort(key=lambda p: (not p.is_model_match, not p.is_general, p.part_name.casefold()))
     return parts

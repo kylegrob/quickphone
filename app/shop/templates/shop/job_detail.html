@@ -5,6 +5,8 @@
   <div><h1><span class="mono">{{ job.ticket_number }}</span> Â· {{ job.device }}</h1>
   <p>{{ job.store.store_name }} Â· checked in {{ job.check_in_at|date:"M j, g:i A" }}</p></div>
   <div class="actions"><span class="pill {{ job.status|slugify }}" style="font-size:16px">{{ job.status }}</span>
+  {% if can_repair_job %}<a class="btn" href="{% url 'job_detail' job.pk %}?view=work">Open in My Work</a>{% endif %}
+  <a class="btn" href="{% url 'jobs' %}?view=open">Back to Repair Jobs</a>
   <a class="btn" href="{% url 'job_ticket' job.pk %}?print=1">Reprint ticket and tag</a></div>
 </div>
 

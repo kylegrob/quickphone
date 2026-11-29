@@ -1,24 +1,30 @@
 {% extends "shop/base.html" %}
-{% block title %}Check in{% endblock %}{% block content %}
+{% block title %}Front Desk{% endblock %}{% block content %}
 <div class="page-head">
-  <div><h1>Appointments and check-in</h1></div>
+  <div><h1>Front Desk</h1><p>Appointments, device check-in, and customer quote decisions.</p></div>
+  <nav class="actions" aria-label="Front Desk tasks">
+    <a class="btn" href="#appts">Appointments</a>
+    <a class="btn primary" href="#device-check-in">Check in a device</a>
+    {% if can_see_quote_decisions %}<a class="btn" href="#quote-decisions">Customer quote decisions</a>{% endif %}
+  </nav>
 </div>
 
 <div class="grid">
 <div class="stack">
-  {% if awaiting_answer %}
-  <section class="card" aria-labelledby="answers">
-    <h2 id="answers">Waiting for the customer's answer</h2>
+  {% if can_see_quote_decisions %}
+  <section class="card" id="quote-decisions" aria-labelledby="answers">
+    <h2 id="answers">Customer quote decisions</h2>
+    <p class="muted">Record the customer's approval or decline for a quote.</p>
     {% for j in awaiting_answer %}
       <div class="item"><div class="grow"><strong><span class="mono">{{ j.ticket_number }}</span> · {{ j.device }}</strong>
         <div class="sub">{{ j.device.customer }} · {{ j.device.customer.phone }}{% if j.has_approved_quote %} · additional repair{% endif %}</div></div>
-        <a class="btn small dark" href="{% url 'job_detail' j.pk %}">Record answer</a></div>
-    {% endfor %}
+        <a class="btn small dark" href="{% url 'job_detail' j.pk %}">Record customer's answer</a></div>
+    {% empty %}<p class="muted">No quotes are waiting for a customer decision.</p>{% endfor %}
   </section>
   {% endif %}
-  <section class="card" aria-labelledby="appts">
+  <section class="card" id="appts" aria-labelledby="appts-title">
     <div class="card-head">
-      <div><h2 id="appts">Drop-off appointments, {{ day|date:"l, M j" }}</h2></div>
+      <div><h2 id="appts-title">Appointments · {{ day|date:"l, M j" }}</h2><p class="muted">Schedule, reschedule, or cancel a drop-off.</p></div>
       <div class="actions">
         <a class="btn" href="{% url 'appointment_new' %}?date={{ day|date:'Y-m-d' }}">Book appointment</a>
         <a class="btn" href="{% url 'checkin' %}">Walk-in customer</a>
@@ -42,7 +48,7 @@
   </section>
 
   <section class="card" aria-labelledby="cust">
-    <h2 id="cust">Customer</h2>
+    <h2 id="cust">Customer for check-in</h2>
     {% if customer %}
       <div class="picked" style="margin-top:12px">
         <div><strong>{{ customer }}</strong><br>{{ customer.phone }} · {{ customer.email|default:"no email on file" }}
@@ -72,13 +78,14 @@
     {% endif %}
   </section>
 
-  <form method="post" id="checkin-form" class="card" aria-labelledby="dev">{% csrf_token %}
+  <form method="post" id="checkin-form" class="card" aria-labelledby="dev">
+    <section id="device-check-in" aria-labelledby="dev">{% csrf_token %}
     {% if customer %}<input type="hidden" name="customer_id" value="{{ customer.pk }}">{% endif %}
-    <h2 id="dev">Device and reported problem</h2>
+    <h2 id="dev">Check in a device</h2>
     {% if customer and customer.devices.all %}
       <span class="label">Device</span>
       <div class="pick">
-        {% for d in customer.devices.all %}<label><input type="radio" name="device_id" value="{{ d.pk }}" {% if forloop.first and not other_device %}checked{% endif %}><strong>{{ d }}</strong>{{ d.device_type|default:"" }}{% if d.serial_or_imei %} · {{ d.serial_or_imei }}{% endif %}</label>{% endfor %}
+        {% for d in customer.devices.all %}<label><input type="radio" name="device_id" value="{{ d.pk }}" data-model="{% if d.device_model_id %}{{ d.device_model.model }}{% else %}{{ d.model }}{% endif %}" {% if forloop.first and not other_device %}checked{% endif %}><strong>{{ d }}</strong>{{ d.device_type|default:"" }}{% if d.serial_or_imei %} · {{ d.serial_or_imei }}{% endif %}</label>{% endfor %}
         <label><input type="radio" name="device_id" value="" id="another-device" {% if other_device %}checked{% endif %}><strong>Another device</strong>Pick it below</label>
       </div>
     {% endif %}
@@ -87,7 +94,7 @@
     <select id="device_model" name="device_model_id"{% if "device_model" in invalid %} aria-invalid="true" aria-describedby="page-messages"{% endif %}>
       <option value="">Choose brand and model</option>
       {% regroup device_models by brand as groups %}
-      {% for g in groups %}<optgroup label="{{ g.grouper }}">{% for d in g.list %}<option value="{{ d.pk }}" {% if post.device_model_id == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.model }} ({{ d.device_type }})</option>{% endfor %}</optgroup>{% endfor %}
+      {% for g in groups %}<optgroup label="{{ g.grouper }}">{% for d in g.list %}<option value="{{ d.pk }}" data-model="{{ d.model }}" {% if post.device_model_id == d.pk|stringformat:"s" %}selected{% endif %}>{{ d.model }} ({{ d.device_type }})</option>{% endfor %}</optgroup>{% endfor %}
     </select>
     <details class="add-device" {% if post.new_model or post.new_brand %}open{% endif %}>
       <summary><strong>Device not on the list? Add it</strong></summary>
@@ -113,8 +120,9 @@
       </select></div>
     </div>
 
-    <h2 id="quote-h" style="margin-top:24px">Repair quote</h2>
-    {% include "shop/_quote_picker.html" with form_id="checkin-form" %}
+    <h2 id="quote-h" style="margin-top:24px">Quote for this device</h2>
+    {% include "shop/_quote_picker.html" with form_id="checkin-form" model_filter=parts_model offer_compatibility=True %}
+    </section>
   </form>
 </div>
 
@@ -137,23 +145,47 @@
       <p class="muted small">Bring this ticket and a photo ID to pick up</p></div>
     <div class="ticket"><div class="kind"><span>DEVICE TAG</span></div><div class="num">QP-····</div></div>
   </section>
-  <button class="btn primary block" type="submit" form="checkin-form">Create job and print ticket and tag</button>
+  <button class="btn primary block" type="submit" form="checkin-form">Create job and print ticket and device tag</button>
 </aside>
 </div>
 {% endblock %}
 {% block scripts %}
 <script>
-// With devices on file, the brand and model list shows only when "Another device" is ticked.
-// Hidden fields are disabled so they are not sent with the form.
+// Device selection controls the visible part matches. New catalog models start with all parts.
 (function () {
+  const form = document.getElementById('checkin-form');
   const other = document.getElementById('another-device');
   const picker = document.getElementById('device-picker');
-  if (!other || !picker) return;
-  function sync() {
-    picker.hidden = !other.checked;
-    picker.querySelectorAll('input, select').forEach(el => { el.disabled = !other.checked; });
+  const modelSelect = document.getElementById('device_model');
+  const brandInput = document.getElementById('new_brand');
+  const modelInput = document.getElementById('new_model');
+  const partPicker = form && form.querySelector('.part-picker');
+  if (!form || !picker || !partPicker) return;
+  function updateParts() {
+    const selectedDevice = form.querySelector('input[name=device_id]:checked');
+    const selectedModel = modelSelect && modelSelect.selectedOptions[0];
+    const typedNewModel = !!(brandInput && brandInput.value.trim() && modelInput && modelInput.value.trim()
+      && modelSelect && !modelSelect.value && (!selectedDevice || !selectedDevice.value));
+    let model = '';
+    if (typedNewModel) model = '';
+    else if (selectedDevice && selectedDevice.value) model = selectedDevice.dataset.model || '';
+    else if (selectedModel && modelSelect.value) model = selectedModel.dataset.model || '';
+    partPicker.dataset.modelFilter = model;
+    partPicker.querySelectorAll('.future-fit').forEach(el => { el.hidden = !typedNewModel; });
+    partPicker.querySelectorAll('input[name^="compatible_"]').forEach(el => { el.disabled = !typedNewModel; });
+    const filter = partPicker.querySelector('.part-filter');
+    filter.dispatchEvent(new Event('input', { bubbles: true }));
   }
-  document.querySelectorAll('input[name=device_id]').forEach(r => r.addEventListener('change', sync));
+  function sync() {
+    const another = !!(other && other.checked);
+    if (other) {
+      picker.hidden = !another;
+      picker.querySelectorAll('input, select').forEach(el => { el.disabled = !another; });
+    }
+    updateParts();
+  }
+  form.querySelectorAll('input[name=device_id], #device_model').forEach(el => el.addEventListener('change', sync));
+  [brandInput, modelInput].forEach(el => el && el.addEventListener('input', updateParts));
   sync();
 })();
 </script>

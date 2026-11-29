@@ -26,7 +26,7 @@ ALLOW_SELF_APPROVAL_OF_PO = True
 # own-job work, the Owner role) stay in code and do not change with screen access.
 SCREENS = {
     "dashboard": ("Dashboard", (OWNER,)),
-    "checkin": ("Check in, appointments and claim tickets", CHECKIN_ROLES),
+    "checkin": ("Front Desk: appointments, check-in and quote decisions", CHECKIN_ROLES),
     "jobs": ("Repair jobs: customer approval, payment, release", DESK_ROLES),
     "bench": ("My repair jobs: diagnosis, quotes, repair work", BENCH_ROLES),
     "inventory": ("Inventory and parts", STOCK_ROLES),
@@ -45,6 +45,8 @@ def _overrides(request):
 
 
 def screen_default(role, screen):
+    if screen == "workspace":
+        return role in SCREENS["jobs"][1] or role in SCREENS["bench"][1]
     return role in SCREENS[screen][1]
 
 
@@ -52,6 +54,8 @@ def can_open(request, screen):
     user = request.user
     if not user.is_authenticated:
         return False
+    if screen == "workspace":
+        return can_open(request, "jobs") or can_open(request, "bench")
     return _overrides(request).get((user.role, screen), screen_default(user.role, screen))
 
 
@@ -119,9 +123,8 @@ class ActiveStoreMiddleware:
 # screen key, label, URL name
 NAV = [
     ("dashboard", "Dashboard", "dashboard"),
-    ("checkin", "Check in", "checkin"),
-    ("jobs", "Repair jobs", "jobs"),
-    ("bench", "My repair jobs", "bench"),
+    ("checkin", "Front Desk", "checkin"),
+    ("workspace", "Repair Jobs", "jobs"),
     ("inventory", "Inventory", "inventory"),
     ("orders", "Purchase orders", "po_list"),
     ("staff", "Staff and suppliers", "staff"),
@@ -135,8 +138,8 @@ def nav_context(request):
     current = request.resolver_match.url_name if request.resolver_match else ""
     section = {
         "checkin": "checkin", "appointment_new": "checkin", "appointment_edit": "checkin",
-        "jobs": "jobs", "job_detail": "jobs", "job_ticket": "jobs", "job_receipt": "jobs",
-        "bench": "bench", "dashboard": "dashboard",
+        "jobs": "workspace", "job_detail": "workspace", "job_ticket": "workspace", "job_receipt": "workspace",
+        "bench": "workspace", "bench_job": "workspace", "dashboard": "dashboard",
         "inventory": "inventory", "part_new": "inventory", "part_edit": "inventory", "inventory_import": "inventory",
         "po_list": "orders", "po_detail": "orders", "access": "access",
         "staff": "staff", "staff_new": "staff", "staff_edit": "staff", "supplier_new": "staff",

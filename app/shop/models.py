@@ -132,6 +132,10 @@ class Customer(models.Model):
 class Device(models.Model):
     device_id = models.AutoField(primary_key=True)
     customer = models.ForeignKey(Customer, on_delete=models.PROTECT, db_column="customer_id", related_name="devices")
+    # The list entry picked at check-in (2026-11-21). Type, brand and model are still copied below, so a device
+    # keeps its description if the list entry changes; older devices have no entry.
+    device_model = models.ForeignKey("DeviceModel", on_delete=models.SET_NULL, db_column="device_model_id",
+                                     null=True, blank=True, related_name="devices")
     device_type = models.CharField(max_length=20, blank=True, null=True)
     brand = models.CharField(max_length=40, blank=True, null=True)
     model = models.CharField(max_length=60)
@@ -245,6 +249,9 @@ class Part(models.Model):
     )
     part_name = models.CharField(max_length=100)
     device_model = models.CharField(max_length=60, blank=True, null=True)
+    compatible_models = models.ManyToManyField(
+        "DeviceModel", blank=True, related_name="compatible_parts", db_table="part_device_model_compatibility"
+    )
     grade = models.CharField(max_length=20, blank=True, null=True)
     standard_cost = models.DecimalField(max_digits=10, decimal_places=2)
     # Repair labor charged each time this part is fitted; set by the Owner (2026-10-30), feeds the quote.

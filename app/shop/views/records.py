@@ -15,7 +15,7 @@ from ..permissions import NAV, SCREENS, can_open, role_required, screen_required
 from ..auth import is_locked, minutes_left
 from .common import keep_typed, to_int
 
-HOME = {m.OWNER: "dashboard", m.MANAGER: "inventory", m.TECHNICIAN: "bench", m.FRONT_DESK: "checkin"}
+HOME = {m.OWNER: "dashboard", m.MANAGER: "inventory", m.TECHNICIAN: "workspace", m.FRONT_DESK: "checkin"}
 
 
 @login_required
@@ -249,30 +249,50 @@ def access(request):
             messages.success(request, "Every screen is back to its default access.")
             return redirect("access")
         with transaction.atomic():
-            for screen, (_, defaults) in SCREENS.items():
-                for role in m.ROLES:
-                    want = request.POST.get(f"{screen}|{role}") == "on"
-                    previous = m.ScreenAccess.objects.filter(role=role, screen=screen).first()
-                    before = previous.allowed if previous else role in defaults
-                    if before != want:
-                        record("screen_access_changed", request.user, role=role, screen=screen,
-                               before=before, allowed=want)
-                    if want == (role in defaults):
-                        m.ScreenAccess.objects.filter(role=role, screen=screen).delete()
-                    else:
-                        m.ScreenAccess.objects.update_or_create(
-                            role=role, screen=screen, defaults={"allowed": want, "updated_by": request.user})
+            for role in m.ROLES:
+                want = request.POST.get(f"workspace|{role}") == "on"
+                overrides = {a.screen: a for a in m.ScreenAccess.objects.filter(
+                    role=role, screen__in=["jobs", "bench"])}
+                desk_before = overrides["jobs"].allowed if "jobs" in overrides else role in SCREENS["jobs"][1]
+                bench_before = overrides["bench"].allowed if "bench" in overrides else role in SCREENS["bench"][1]
+                before = desk_before or bench_before
+                if before != want:
+                    record("screen_access_changed", request.user, role=role, screen="workspace",
+                           before=before, allowed=want)
+                if want:
+                    # Restore each role's normal action scope; do not grant desk actions to
+                    # technicians or repair actions to front desk staff through one checkbox.
+                    if not before:
+                        m.ScreenAccess.objects.filter(role=role, screen__in=["jobs", "bench"]).delete()
+                else:
+                    for screen in ("jobs", "bench"):
+                        if role in SCREENS[screen][1]:
+                            m.ScreenAccess.objects.update_or_create(
+                                role=role, screen=screen,
+                                defaults={"allowed": False, "updated_by": request.user})
+                        else:
+                            m.ScreenAccess.objects.filter(role=role, screen=screen).delete()
         messages.success(request, "Access saved.")
         return redirect("access")
     overrides = {(a.role, a.screen): a for a in m.ScreenAccess.objects.select_related("updated_by")}
     rows = []
     for screen, (label, defaults) in SCREENS.items():
+        if screen == "bench":
+            continue
         cells = []
         for role in m.ROLES:
-            override = overrides.get((role, screen))
-            cells.append({"role": role, "name": f"{screen}|{role}", "on": override.allowed if override else role in defaults,
-                          "changed": override is not None})
-        rows.append({"label": label, "cells": cells})
+            if screen == "jobs":
+                job_override, bench_override = overrides.get((role, "jobs")), overrides.get((role, "bench"))
+                desk_on = job_override.allowed if job_override else role in SCREENS["jobs"][1]
+                bench_on = bench_override.allowed if bench_override else role in SCREENS["bench"][1]
+                cells.append({"role": role, "name": f"workspace|{role}", "on": desk_on or bench_on,
+                              "changed": job_override is not None or bench_override is not None})
+            else:
+                override = overrides.get((role, screen))
+                cells.append({"role": role, "name": f"{screen}|{role}", "on": override.allowed if override else role in defaults,
+                              "changed": override is not None})
+        visible_label = "Repair Jobs: job queue and role-permitted repair or pickup work" if screen == "jobs" else label
+        rows.append({"label": visible_label, "cells": cells})
     return render(request, "shop/access.html", {"rows": rows, "roles": m.ROLES})
 
 

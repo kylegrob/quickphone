@@ -1,22 +1,44 @@
-{# Parts picker with a live quote total. Needs: parts, form_id. The server recalculates on save. #}
-<input type="search" class="part-filter" aria-label="Filter parts" placeholder="Filter parts by name, model or SKU">
-<div class="scroll-x"><table style="margin-top:8px">
-  <thead><tr><th>Use</th><th>Part</th><th class="num">On hand</th><th class="num">Qty</th><th class="num">Part</th><th class="num">Labor</th></tr></thead>
-  <tbody>{% for p in parts %}
-    <tr>
-      <td><input type="checkbox" name="use_{{ p.pk }}" id="{{ form_id }}-use-{{ p.pk }}" data-cost="{{ p.standard_cost }}" data-labor="{{ p.labor_cost }}" style="width:24px;height:24px" {% if p.checked %}checked{% endif %}></td>
-      <td><label for="{{ form_id }}-use-{{ p.pk }}" style="margin:0;font-weight:400">{{ p }}<div class="part-sub"><span class="sku">{{ p.sku }}</span>{% if p.grade %} · {{ p.grade }}{% endif %}</div></label></td>
-      <td class="num">{% if p.on_hand %}{{ p.on_hand }}{% else %}<span class="pill out">Out</span>{% endif %}</td>
-      <td class="num"><input type="number" name="qty_{{ p.pk }}" value="{{ p.qty }}" min="1" class="w-num" aria-label="Quantity of {{ p }}"></td>
-      <td class="num">${{ p.standard_cost }}</td>
-      <td class="num">${{ p.labor_cost }}</td></tr>
-  {% endfor %}</tbody>
-</table></div>
-<div class="totals" style="margin-top:14px" aria-live="polite" aria-atomic="true"><span>Parts</span><span class="t-parts">$0.00</span><span>Labor</span><span class="t-labor">$0.00</span>
-  <span class="grand">Quote total</span><span class="grand t-total">$0.00</span></div>
+{# Shared parts picker. Model-matched and general parts show first; search can reveal other models. #}
+<div class="part-picker" data-model-filter="{{ model_filter|default:'' }}" data-bench-picker="{% if show_all_parts %}true{% else %}false{% endif %}">
+  <div class="row" style="align-items:center;margin-top:10px">
+    <div><label for="{{ form_id }}-part-filter">Find a part</label>
+      <input type="search" id="{{ form_id }}-part-filter" class="part-filter" aria-label="Filter parts by name, model or SKU" placeholder="Name, model or SKU"></div>
+    {% if show_all_parts %}<div>
+      <label style="font-weight:400;display:flex;gap:8px;align-items:center;min-height:44px">
+        <input type="checkbox" class="show-all-parts" style="width:22px;height:22px">Show parts for all models
+      </label>
+    </div>{% endif %}
+  </div>
+  {% if show_all_parts %}<p class="muted small picker-help">Showing parts for {{ model_filter|default:"this device" }} and general-purpose parts. Search or show all models to find another part.</p>{% endif %}
+  <div class="scroll-x"><table style="margin-top:8px">
+    <thead><tr><th>Use</th><th>Part</th><th class="num">On hand</th><th class="num">Qty</th><th class="num">Part</th><th class="num">Labor</th>{% if offer_compatibility %}<th class="future-fit" hidden>Future model fit</th>{% endif %}</tr></thead>
+    <tbody>{% for p in parts %}
+      <tr data-models="{{ p.compatibility_keys|join:'|' }}" data-general="{{ p.is_general|yesno:'1,0' }}"{% if model_filter and not p.is_general and not p.is_model_match and not p.checked %} hidden{% endif %}>
+        <td><input type="checkbox" name="use_{{ p.pk }}" id="{{ form_id }}-use-{{ p.pk }}" data-cost="{{ p.standard_cost }}" data-labor="{{ p.labor_cost }}" style="width:24px;height:24px" {% if p.checked %}checked{% endif %}></td>
+        <td><label for="{{ form_id }}-use-{{ p.pk }}" style="margin:0;font-weight:400">{{ p }}<div class="part-sub"><span class="sku">{{ p.sku }}</span>{% if p.grade %} · {{ p.grade }}{% endif %}</div></label></td>
+        <td class="num">{% if p.on_hand %}{{ p.on_hand }}{% else %}<span class="pill out">Out</span>{% endif %}</td>
+        <td class="num"><input type="number" name="qty_{{ p.pk }}" value="{{ p.qty }}" min="1" class="w-num" aria-label="Quantity of {{ p }}"></td>
+        <td class="num">${{ p.standard_cost }}</td><td class="num">${{ p.labor_cost }}</td>
+        {% if offer_compatibility %}<td class="future-fit" hidden>
+          {% if p.is_model_match %}<span class="muted small">Already compatible</span>
+          {% elif p.is_general %}<span class="muted small">General-purpose part</span>
+          {% else %}<label class="compat-option" style="font-weight:400;display:flex;gap:8px;align-items:center"><input type="checkbox" name="compatible_{{ p.pk }}" style="width:20px;height:20px" {% if p.compatibility_checked %}checked{% endif %} disabled>Add this model</label>{% endif %}
+        </td>{% endif %}
+      </tr>
+    {% empty %}<tr><td colspan="7" class="muted">No active parts are available.</td></tr>{% endfor %}</tbody>
+  </table></div>
+  {% if not parts %}<p class="muted">No active parts are available.</p>{% endif %}
+  <p class="muted small no-part-matches" hidden>No parts match this search.</p>
+  {% if offer_compatibility %}<p class="hint future-fit" hidden>Marking a part adds this model to its compatible models for future check-ins. Existing model matches stay available, and general-purpose parts remain general-purpose.</p>{% endif %}
+  <div class="totals" style="margin-top:14px" aria-live="polite" aria-atomic="true"><span>Parts</span><span class="t-parts">$0.00</span><span>Labor</span><span class="t-labor">$0.00</span>
+    <span class="grand">Quote total</span><span class="grand t-total">$0.00</span></div>
+</div>
 <script>
 document.addEventListener('DOMContentLoaded', () => {
   const form = document.getElementById('{{ form_id }}');
+  if (!form) return;
+  const picker = form.querySelector('.part-picker');
+  if (!picker) return;
   const money = n => '$' + n.toFixed(2);
   function total() {
     let parts = 0, labor = 0;
@@ -30,11 +52,30 @@ document.addEventListener('DOMContentLoaded', () => {
     form.querySelector('.t-labor').textContent = money(labor);
     form.querySelector('.t-total').textContent = money(parts + labor);
   }
-  form.addEventListener('input', total);
-  total();
-  form.querySelector('.part-filter').addEventListener('input', e => {
-    const q = e.target.value.toLowerCase();
-    form.querySelectorAll('tbody tr').forEach(r => { r.hidden = q && !r.textContent.toLowerCase().includes(q); });
+  function filter() {
+    const query = picker.querySelector('.part-filter').value.trim().toLowerCase();
+    const showAll = picker.querySelector('.show-all-parts')?.checked || false;
+    const model = (picker.dataset.modelFilter || '').trim().toLowerCase();
+    let shown = 0;
+    picker.querySelectorAll('tbody tr[data-models]').forEach(row => {
+      const partModels = (row.dataset.models || '').split('|');
+      const match = !!model && partModels.includes(model);
+      const general = row.dataset.general === '1';
+      const selected = !!row.querySelector('input[type=checkbox][name^="use_"]:checked, input[type=checkbox][name^="compatible_"]:checked');
+      const textMatch = !query || row.textContent.toLowerCase().includes(query);
+      const searchOtherModels = picker.dataset.benchPicker === 'true' && !!query;
+      const modelMatch = !model || match || general || showAll || searchOtherModels;
+      row.hidden = !(textMatch && modelMatch) && !selected;
+      if (!row.hidden) shown++;
+    });
+    picker.querySelector('.no-part-matches').hidden = shown > 0;
+  }
+  form.addEventListener('input', event => {
+    if (event.target.matches('.part-filter, input[name^="qty_"], input[name^="use_"]')) {
+      filter(); total();
+    }
   });
+  picker.querySelector('.show-all-parts')?.addEventListener('change', filter);
+  filter(); total();
 });
 </script>

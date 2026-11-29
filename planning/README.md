@@ -1,6 +1,6 @@
 # Planning documents
 
-This is the current analysis and design set for the working system in [`../app`](../app). Reconciled November 20, 2026 against local `preview` commit `195c99c` plus the working-tree account-management change in `app/shop/views/records.py`. Earlier sprint versions in `docs/` and `deliverables/` are historical sources, not the current planning baseline. Client confirmations and provisional team decisions remain distinguished.
+This is the current analysis and design set for the working system in [`../app`](../app). Based on local `preview` commit `195c99c` and the working-tree updates, most recently reconciled November 29, 2026 for Repair Jobs navigation and part-to-model compatibility. Earlier sprint versions in `docs/` and `deliverables/` are historical sources, not the current planning baseline. Client confirmations and provisional team decisions remain distinguished.
 
 | Document | File |
 |---|---|
@@ -21,10 +21,10 @@ The complete PDFs contain the context diagram, Level 0 and Level 1 diagrams. Lev
 
 ## Entity relationship diagrams
 
-The complete logical and physical ERDs are provided as PDFs, including overview, complete model and four detail pages. The model contains 21 business entities in seven DFD stores: AuditEvent belongs to D7; payment void fields belong to D3.
+The ERD source now includes 22 entities, with every foreign key drawn as a crow's-foot line from the parent identifier to the child's FK row and named in both directions. The 22 entities sit in seven DFD stores: AuditEvent belongs to D7; payment void fields belong to D3; part-to-model compatibility belongs to D4. The checked-in PDF exports have not yet been regenerated for the part-to-model compatibility entity and still reflect the prior 21-entity model. Draft orders and labor-only quotes may have no lines; submission still requires an order line. Logical job history has a minimum of one row, while the physical FK alone does not enforce that minimum.
 
 [Logical ERD (PDF)](diagrams/erd/logical-erd.pdf) · [Physical ERD (PDF)](diagrams/erd/physical-erd.pdf)
 
-Rebuild diagrams with the bundled Node runtime: `node planning/sources/render.cjs` (Playwright/Edge and pdf-lib). Editable sources are retained in `planning/sources/` (copied from the revised Sprint 4 model sources). Generated Word text: `python tools/extract_text.py planning docs/_text/planning`.
+Rebuild diagrams with Node: `node planning/sources/render.cjs` (needs the npm packages playwright, pdf-lib and elkjs; Edge supplies the browser); use `--erd-only` to rebuild just the two ERD PDFs. The ERD layout and line routing are computed by elkjs at render time. Editable sources are retained in `planning/sources/` (copied from the revised Sprint 4 model sources). Generated Word text: `python tools/extract_text.py planning docs/_text/planning`.
 
 Current validation (November 20): **182/182 automated tests passed** on isolated SQLite. See [raw results](verification/current-regression.txt) and [run metadata](verification/current-regression.json). Owner-only repair-type maintenance, role overrides and payment/release gates match the working app.
