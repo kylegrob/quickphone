@@ -507,6 +507,10 @@ def record_payment(job, user, amount, method):
         raise RuleError("Enter an amount greater than zero.")
     if method not in ("Card", "Cash"):
         raise RuleError("Pick Card or Cash.")
+    due = (job.final_cost or 0) - job.amount_paid
+    if job.status == m.READY and amount > due:
+        # D-4 (Kyle, 2026-12-06): change is given at the register; the record never shows more paid than owed.
+        raise RuleError(f"Enter no more than the ${max(due, 0):.2f} still due.")
     m.Payment.objects.create(repair_job=job, amount=amount, method=method)
     m.JobStatusHistory.objects.create(repair_job=job, status=job.status, changed_by=user,
                                       note=f"Payment ${amount:.2f} {method}")
