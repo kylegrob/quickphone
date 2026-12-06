@@ -1,4 +1,4 @@
-"""Front Desk screens: appointments, check-in, repair jobs and pickup (Workspace design)."""
+"""Drop Off / Pickup and Repair Jobs screens: appointments, check-in, quote answers, pickup, job list (Workspace design)."""
 from datetime import date, datetime, timedelta
 
 from django.conf import settings
@@ -6,7 +6,7 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Case, Q, When
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -31,6 +31,46 @@ def _customers_by_phone(phone):
         return m.Customer.objects.none()
     matches = [c.pk for c in m.Customer.objects.all() if digits in "".join(ch for ch in c.phone if ch.isdigit())]
     return m.Customer.objects.filter(pk__in=matches).prefetch_related("devices")[:10]
+
+
+def _looks_like_phone(text):
+    return bool(text) and not any(c.isalpha() or c == "@" for c in text) and sum(c.isdigit() for c in text) >= 4
+
+
+def _customer_pks(text):
+    """Customers matching a phone number, name or email (Kyle, 2026-12-06)."""
+    text = text.strip()
+    digits = "".join(c for c in text if c.isdigit())
+    pks = set()
+    if len(digits) >= 4 and not any(c.isalpha() for c in text):
+        pks = {c.pk for c in m.Customer.objects.only("pk", "phone") if digits in "".join(ch for ch in c.phone if ch.isdigit())}
+    if any(c.isalpha() for c in text):
+        by_name = m.Customer.objects.all()
+        for w in text.split():
+            by_name = by_name.filter(Q(first_name__icontains=w) | Q(last_name__icontains=w))
+        pks |= set(m.Customer.objects.filter(email__icontains=text).values_list("pk", flat=True))
+        pks |= set(by_name.values_list("pk", flat=True))
+    return pks
+
+
+def _find_customers(text):
+    if not text.strip():
+        return m.Customer.objects.none()
+    return m.Customer.objects.filter(pk__in=_customer_pks(text)).order_by("last_name", "first_name").prefetch_related("devices")[:10]
+
+
+def search_jobs(qs, text):
+    """Jobs matching a ticket number, customer name, phone or email, device or IMEI."""
+    text = text.strip()
+    match = Q(ticket_number__iexact=text) | Q(ticket_number__iexact=f"QP-{text}") | Q(device__customer__in=_customer_pks(text))
+    if len(text) >= 3:
+        match |= Q(ticket_number__icontains=text) | Q(device__serial_or_imei__icontains=text)
+    if any(c.isalpha() for c in text):
+        dev = Q()
+        for w in text.split():
+            dev &= Q(device__brand__icontains=w) | Q(device__model__icontains=w)
+        match |= dev
+    return qs.filter(match)
 
 
 def _new_customer(request, errors):
@@ -106,10 +146,53 @@ def _invalid_checkin_fields(post, errors, customer):
     return bad
 
 
-# Check-in (UC-01, DFD 2.0) -----------------------------------------------------
+# Drop Off / Pickup (UC-01, UC-12, UC-13) ---------------------------------------
+# The counter: search, today's drop-offs, quotes waiting on the customer, and pickups.
+# Check-in, the quote answer and checkout each open on their own screen for one customer.
+
+WORKSHOP_STATUSES = [m.CHECKED_IN, m.DIAGNOSING, m.IN_REPAIR, m.AWAITING_PARTS]
+CHECKIN_FORM_KEYS = ("customer", "appointment", "new", "phone")
+
+
+def _desk_hub(request):
+    store = request.store
+    day = _day(request.GET.get("date"))
+    desk = can_open(request, "jobs")
+    here = m.RepairJob.objects.filter(store=store).select_related("device__customer", "assigned_tech")
+    waiting = here.filter(status=m.AWAITING_APPROVAL).order_by("pk") if desk else here.none()
+    pickup = here.filter(status__in=[m.READY, m.UNREPAIRED]).order_by("pk") if desk else here.none()
+    start = timezone.make_aware(datetime.combine(day, datetime.min.time()))
+    appointments = list(m.Appointment.objects.filter(
+        store=store, scheduled_at__gte=start, scheduled_at__lt=start + timedelta(days=1),
+        appt_status=m.APPT_BOOKED).select_related("customer", "technician", "repair_type"))
+    waiting, pickup = list(waiting), list(pickup)
+    # Open on the busiest queue (ties: pickup, waiting, drop-offs). A date (appointment change) or a technician opens Drop-offs.
+    tab = request.GET.get("tab")
+    if not tab:
+        busiest = max([("pickup", len(pickup)), ("wait", len(waiting)), ("drop", len(appointments))], key=lambda t: t[1])[0]
+        tab = "drop" if "date" in request.GET or not desk else busiest
+    if tab not in ("drop", "wait", "pickup") or (tab != "drop" and not desk):
+        tab = "drop"
+    q = request.GET.get("q", "").strip()
+    results, new_customers = [], []
+    if q:
+        tab = "search"
+        results = list(search_jobs(store_jobs(request), q).select_related("device__customer").order_by(
+            "device__customer__last_name", "device__customer__first_name", "device__customer_id",
+            Case(When(status=m.CLOSED, then=1), default=0), "-pk")[:25])
+        seen = {j.device.customer_id for j in results}
+        new_customers = [c for c in _find_customers(q) if c.pk not in seen]
+    return render(request, "shop/desk_hub.html", {
+        "tab": tab, "day": day, "days": [timezone.localdate() + timedelta(days=i) for i in range(settings.APPOINTMENT_DAYS_AHEAD)],
+        "appointments": appointments, "waiting": waiting, "pickup": pickup, "desk": desk,
+        "q": q, "results": results, "new_customers": new_customers, "result_count": len(results) + len(new_customers), "can_contact": can_see_contact(request.user),
+    })
+
 
 @screen_required("checkin")
 def checkin(request):
+    if request.method != "POST" and not any(k in request.GET for k in CHECKIN_FORM_KEYS):
+        return _desk_hub(request)
     store = request.store
     day = _day(request.GET.get("date"))
     appointment = None
@@ -180,8 +263,8 @@ def checkin(request):
         appt_status=m.APPT_BOOKED).select_related("customer", "technician", "repair_type")
     return render(request, "shop/checkin.html", {
         "day": day, "days": [timezone.localdate() + timedelta(days=i) for i in range(settings.APPOINTMENT_DAYS_AHEAD)],
-        "appointments": appointments, "appointment": appointment, "customer": customer, "phone": phone,
-        "matches": _customers_by_phone(phone) if phone and not customer else [],
+        "appointments": appointments, "appointment": appointment, "customer": customer, "phone": phone, "typed_phone": phone if _looks_like_phone(phone) else "",
+        "matches": _find_customers(phone) if phone and not customer else [],
         "technicians": services.repairers(store), "device_types": m.DEVICE_TYPES, "post": request.POST,
         "device_models": m.DeviceModel.objects.all(), "brands": m.DeviceModel.objects.order_by("brand").values_list("brand", flat=True).distinct(),
         "parts": picker_parts(store, _model_hint(request.POST, customer), request.POST),
@@ -249,10 +332,10 @@ def appointment_edit(request, pk=None):
                       "full": services.slot_is_full(store, when, minutes, appointment) or when < timezone.now(),
                       "selected": appointment and appointment.scheduled_at == when})
     return render(request, "shop/appointment_form.html", {
-        "appointment": appointment, "customer": customer, "phone": phone, "day": day, "slots": slots,
+        "appointment": appointment, "customer": customer, "phone": phone, "typed_phone": phone if _looks_like_phone(phone) else "", "day": day, "slots": slots,
         "repair_types": repair_types, "repair_type": repair_type, "minutes": minutes,
         "days": [timezone.localdate() + timedelta(days=i) for i in range(settings.APPOINTMENT_DAYS_AHEAD)],
-        "matches": _customers_by_phone(phone) if phone and not customer else [],
+        "matches": _find_customers(phone) if phone and not customer else [],
         "technicians": services.repairers(store), "post": request.POST,
     })
 
@@ -266,6 +349,13 @@ def appointment_cancel(request, pk):
 
 
 # Repair jobs (FR02, FR06, UC-13) ----------------------------------------------
+
+def view_counts(request):
+    """Counts shown in the Repair Jobs view pills and the status filter (active store)."""
+    here = store_jobs(request).filter(store=request.store)
+    by_status = {s: here.filter(status=s).count() for s in WORKSHOP_STATUSES}
+    return {"counts": by_status, "open_count": sum(by_status.values())}
+
 
 @screen_required("workspace")
 def jobs(request):
@@ -285,27 +375,28 @@ def jobs(request):
         qs = qs.filter(store=request.store)
     q = request.GET.get("q", "").strip()
     status = request.GET.get("status", "open")
-    if view == "answers":
-        qs = qs.filter(status=m.AWAITING_APPROVAL)
-    elif view == "pickup":
-        qs = qs.filter(status__in=[m.READY, m.UNREPAIRED])
-    elif view == "all":
+    # Customer steps live on Drop Off / Pickup now.
+    if view in ("answers", "pickup"):
+        return redirect(f"{reverse('checkin')}?tab={'wait' if view == 'answers' else 'pickup'}")
+    if view == "all":
         if status in m.JOB_STATUSES:
             qs = qs.filter(status=status)
     elif status in m.JOB_STATUSES:
         qs = qs.filter(status=status)
     else:
-        qs = qs.exclude(status=m.CLOSED)
+        qs = qs.filter(status__in=WORKSHOP_STATUSES)
     if q:
-        digits = "".join(c for c in q if c.isdigit())
-        match = Q(ticket_number__iexact=q) | Q(ticket_number__iexact=f"QP-{q}")
-        if len(digits) >= 4:
-            match |= Q(device__customer__in=_customers_by_phone(q).values("pk"))
-        qs = qs.filter(match)
-    counts = {s: store_jobs(request).filter(store=request.store, status=s).count() for s in m.OPEN_STATUSES}
-    return render(request, "shop/jobs.html", {"jobs": qs, "q": q, "status": status, "counts": counts,
-                                              "statuses": m.JOB_STATUSES, "view": view,
-                                              "can_repair": can_open(request, "bench")})
+        qs = search_jobs(qs, q)
+    ctx = {"jobs": qs, "q": q, "status": status, "statuses": WORKSHOP_STATUSES, "all_statuses": m.JOB_STATUSES,
+           "view": view, **view_counts(request),
+           "can_repair": can_open(request, "bench"), "can_open_all_jobs": True,
+           "can_checkin": can_open(request, "checkin")}
+    if ctx["can_repair"]:
+        from .bench import _visible
+        mine = _visible(request.user, request.store)
+        ctx["mine_count"] = mine.filter(assigned_tech=request.user).exclude(status=m.CLOSED).count()
+        ctx["claim_count"] = mine.filter(assigned_tech__isnull=True).count()
+    return render(request, "shop/jobs.html", ctx)
 
 
 @screen_required("workspace")
@@ -339,9 +430,23 @@ def job_detail(request, pk):
         elif action == "assign" and user.role in (m.OWNER, m.MANAGER):
             tech = services.repairers(job.store).filter(pk=to_int(request.POST.get("technician_id"))).first()
             attempt(request, services.assign, job, tech, user, success="Technician updated.")
+        mode = request.GET.get("view")
+        if mode in ("answer", "checkout"):
+            job.refresh_from_db()
+            if mode == "answer" and job.status != m.AWAITING_APPROVAL:
+                return redirect(f"{reverse('checkin')}?tab=wait")
+            if mode == "checkout" and job.status == m.CLOSED:
+                return redirect(f"{reverse('checkin')}?tab=pickup")
+            return redirect(f"{reverse('job_detail', args=[job.pk])}?view={mode}")
         return redirect("job_detail", job.pk)
     quote = job.current_quote
-    return render(request, "shop/job_detail.html", {
+    mode = request.GET.get("view")
+    template = "shop/job_detail.html"
+    if mode == "answer" and job.status == m.AWAITING_APPROVAL:
+        template = "shop/job_answer.html"
+    elif mode == "checkout" and job.status in (m.READY, m.UNREPAIRED):
+        template = "shop/job_checkout.html"
+    return render(request, template, {
         "job": job, "quote": quote, "quotes": job.quotes.order_by("quote_id").prefetch_related("lines__part"), "steps": _steps(job),
         "passcode": viewed_passcode(request.user, job),
         "can_email": request.user.role in EMAIL_ROLES, "can_contact": can_see_contact(request.user), "technicians": services.repairers(job.store),
@@ -362,6 +467,8 @@ def job_notify(request, pk):
     if request.method == "POST":
         attempt(request, services.send_pickup_notification, job, request.user,
                 success="Pickup notification sent.")
+    if request.POST.get("back") == "checkout" and request.user.role != m.TECHNICIAN:
+        return redirect(f"{reverse('job_detail', args=[job.pk])}?view=checkout")
     to_bench = request.user.role == m.TECHNICIAN or (
         request.POST.get("back") in ("bench", "work") and services.can_repair_at(request.user, job.store))
     if to_bench:

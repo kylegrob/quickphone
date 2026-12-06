@@ -1,7 +1,7 @@
 {% extends "shop/base.html" %}
-{% block title %}Dashboard{% endblock %}
+{% block title %}Store Overview{% endblock %}
 {% block content %}
-<div class="page-head"><div><h1>{% if user.is_owner %}Both stores at a glance{% else %}Your store at a glance{% endif %}</h1></div></div>
+<div class="page-head"><div><h1>Store Overview</h1></div></div>
 <div class="grid halves">
 {% for s in stores %}
   <section class="card">

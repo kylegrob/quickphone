@@ -1,31 +1,15 @@
 {% extends "shop/base.html" %}
 {% block title %}Repair jobs{% endblock %}
 {% block content %}
-<div class="page-head">
-  <div><h1>Repair Jobs</h1><p>{{ active_store.store_name }} · find a job, record a customer decision, or follow pickup.</p></div>
-  <a class="btn primary" href="{% url 'checkin' %}#device-check-in">Check in a device</a>
-</div>
-<nav class="chips" aria-label="Repair job views" style="margin-bottom:18px">
-  <a class="chip {% if view == 'open' %}on{% endif %}" href="{% url 'jobs' %}?view=open">All open jobs</a>
-  {% if can_repair %}
-    <a class="chip" href="{% url 'jobs' %}?view=my">My work</a>
-    <a class="chip" href="{% url 'jobs' %}?view=claim">Open to claim</a>
-  {% endif %}
-  <a class="chip {% if view == 'answers' %}on{% endif %}" href="{% url 'jobs' %}?view=answers">Needs customer response</a>
-  <a class="chip {% if view == 'pickup' %}on{% endif %}" href="{% url 'jobs' %}?view=pickup">Ready for pickup</a>
-  <a class="chip {% if view == 'all' %}on{% endif %}" href="{% url 'jobs' %}?view=all">All jobs</a>
-</nav>
-{% if view == 'answers' %}<p class="muted">Record the customer's approval or decline on the job.</p>{% elif view == 'pickup' %}<p class="muted">Jobs ready for pickup or returned unrepaired.</p>{% elif view == 'all' %}<p class="muted">Closed and open jobs for this store.</p>{% else %}<p class="muted">Jobs that still need work or follow-up.</p>{% endif %}
-<div class="tiles status-tiles">
-  {% for s, n in counts.items %}<a class="tile" href="?view=open&status={{ s|urlencode }}"><span class="muted">{{ s }}</span><div class="n">{{ n }}</div></a>{% endfor %}
-</div>
+{% include "shop/_jobs_head.html" %}
+{% include "shop/_job_views.html" %}
 <form method="get" class="card" style="margin-bottom:22px">
   <input type="hidden" name="view" value="{{ view }}">
   <div class="row" style="align-items:end">
-    <div style="grid-column: span 2"><label for="q">Ticket number or phone</label><input type="search" id="q" name="q" value="{{ q }}" placeholder="QP-1049 or (919) 555-0142"></div>
+    <div style="grid-column: span 2"><label for="q">Name, phone, email, ticket or device</label><input type="search" id="q" name="q" value="{{ q }}"></div>
     <div><label for="status">Status</label><select id="status" name="status">
-      <option value="open" {% if status == "open" %}selected{% endif %}>All open jobs</option>
-      {% for s in statuses %}<option {% if status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+      <option value="open" {% if status == "open" %}selected{% endif %}>In progress</option>
+      {% for s in statuses %}<option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s }}{% for k, n in counts.items %}{% if k == s %} ({{ n }}){% endif %}{% endfor %}</option>{% endfor %}
       <option value="all" {% if status == "all" %}selected{% endif %}>All jobs</option>
     </select></div>
     <div><button class="btn dark block" type="submit">Search</button></div>
@@ -41,7 +25,7 @@
       <td>{{ j.device }}<div class="part-sub">{{ j.reported_issue|truncatechars:60 }}</div></td>
       <td>{{ j.assigned_tech.first_name|default:"Open" }}</td>
       <td>{{ j.check_in_at|date:"M j, g:i A" }}</td>
-      <td><span class="pill {{ j.status|slugify }}">{{ j.status }}</span>{% if can_repair and j.status != 'Closed' %}{% if j.assigned_tech_id == user.pk or not j.assigned_tech_id and j.status == 'Checked In' %}<div><a class="small" href="{% url 'job_detail' j.pk %}?view=work">Open work</a></div>{% endif %}{% endif %}</td></tr>
+      <td><div class="status-cell"><span class="pill {{ j.status|slugify }}">{{ j.status }}</span>{% if j.status == 'Awaiting Approval' %}<a class="small" href="{% url 'job_detail' j.pk %}?view=answer">Record answer</a>{% elif j.status == 'Ready for Pickup' %}<a class="small" href="{% url 'job_detail' j.pk %}?view=checkout">Take payment</a>{% elif j.status == 'Returned Unrepaired' %}<a class="small" href="{% url 'job_detail' j.pk %}?view=checkout">Release device</a>{% elif can_repair and j.status != 'Closed' %}{% if j.assigned_tech_id == user.pk or not j.assigned_tech_id and j.status == 'Checked In' %}<a class="small" href="{% url 'job_detail' j.pk %}?view=work">Open work</a>{% endif %}{% endif %}</div></td></tr>
   {% empty %}<tr><td colspan="6" class="muted">No jobs match.</td></tr>{% endfor %}
   </tbody>
 </table>

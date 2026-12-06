@@ -1,0 +1,13 @@
+  <section class="card summary" id="decision" aria-labelledby="decision-h">
+    <h2 id="decision-h">Customer's answer</h2>
+    {% for q in quotes %}{% if q.decision == "Pending" %}
+      {% if job.has_approved_quote %}<p class="muted" style="margin:4px 0 0">Additional repair</p>{% endif %}
+      <dl class="kv" style="margin:12px 0">
+        {% for l in q.lines.all %}<dt>{{ l.part }}{% if l.quantity > 1 %} × {{ l.quantity }}{% endif %}</dt><dd>${{ l.line_total|floatformat:2 }}</dd>{% endfor %}
+        <dt>Labor</dt><dd>${{ q.labor_amount }}</dd>
+        <dt><strong>Total</strong></dt><dd><strong>${{ q.total_amount }}</strong></dd>
+      </dl>
+    {% endif %}{% endfor %}
+    {% if can_contact %}<p style="margin:0">{{ job.customer }} · <a href="tel:{{ job.customer.phone }}">{{ job.customer.phone }}</a></p>{% endif %}
+    {% include "shop/_decision.html" %}
+  </section>

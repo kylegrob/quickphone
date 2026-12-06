@@ -1,0 +1,13 @@
+  {% if job.status == "Ready for Pickup" or job.status == "Returned Unrepaired" or job.status == "Closed" %}
+  <section class="card">
+    <h2>Pickup notification</h2>
+    {% if job.email_sent_at %}
+      <p><span class="pill {{ job.email_status|slugify }}">{{ job.email_status }}</span> {{ job.email_sent_at|date:"M j, g:i A" }} by {{ job.email_sent_by.first_name }}</p>
+    {% else %}<p class="muted">Not sent yet.</p>{% endif %}
+    {% if job.status != "Closed" and can_email %}
+      {% if job.customer.email %}
+        <form method="post" action="{% url 'job_notify' job.pk %}">{% csrf_token %}{% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}<button class="btn block">{% if job.email_sent_at %}Send again{% else %}Send pickup notification{% endif %}</button></form>
+      {% else %}<p class="muted">No email on file.</p>{% endif %}
+    {% endif %}
+  </section>
+  {% endif %}

@@ -1,0 +1,16 @@
+{% extends "shop/base.html" %}
+{% block title %}Quote answer {{ job.ticket_number }}{% endblock %}
+{% block content %}
+<a class="top-back" href="{% url 'checkin' %}?tab=wait">&larr; Drop Off / Pickup</a>
+<div class="page-head"><div><h1>Quote answer · <span class="mono">{{ job.ticket_number }}</span></h1>
+  <p>{{ job.customer }} · {{ job.device }}</p></div>
+  <div class="actions"><span class="pill {{ job.status|slugify }}" style="font-size:16px">{{ job.status }}</span></div></div>
+<div class="grid pickup-first">
+  <div class="stack">
+    {% include "shop/_job_facts.html" %}
+    {% if job.has_approved_quote %}<section class="card"><h2>Approved so far</h2>{% include "shop/_quotes.html" %}</section>{% endif %}
+    <p><a href="{% url 'job_detail' job.pk %}">Open full job</a></p>
+  </div>
+  <aside class="stack sticky-side">{% include "shop/_answer_card.html" %}</aside>
+</div>
+{% endblock %}

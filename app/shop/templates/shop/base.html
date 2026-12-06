@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Quick Phone{% endblock %} · Quick Phone</title>
-<link rel="stylesheet" href="{% static 'shop/app.css' %}?v=5">
+<link rel="stylesheet" href="{% static 'shop/app.css' %}?v=15">
 <script>document.documentElement.classList.add('js');</script>
 </head>
 <body{% block body_class %}{% endblock %}>
@@ -67,7 +67,166 @@
   });
   // Errors: move focus to the message so keyboard and screen reader users meet it first.
   var box = document.getElementById('page-messages');
-  if (box && box.querySelector('.error')) { box.focus(); }
+  var hasError = !!(box && box.querySelector('.error'));
+
+  // Sticky header: on wide screens the brand row scrolls away and the menu row stays pinned.
+  // --sticky-h is the pinned height, so in-page links and side panels clear it.
+  var head = document.querySelector('.top'), root = document.documentElement;
+  function measure() {
+    if (!head) return;
+    var nav = head.querySelector('.nav'), folded = btn && getComputedStyle(btn).display !== 'none';
+    var hide = !folded && nav ? Math.max(0, nav.offsetTop - 6) : 0;
+    root.style.setProperty('--top-hide', -hide + 'px');
+    root.style.setProperty('--sticky-h', (folded ? btn.offsetTop + btn.offsetHeight + 8 : head.offsetHeight - hide) + 'px');
+  }
+  measure();
+  window.addEventListener('resize', measure);
+
+  // Search, filters and saving a step reload the same page: keep the reader where they were
+  // instead of jumping to the top. Anchored to the card they used, so a card that changes size still lines up.
+  var KEY = 'qp-keep';
+  function cards() { return Array.prototype.slice.call(document.querySelectorAll('.card')); }
+  function remember(el, path) {
+    var a = el && el.closest && el.closest('.card[id], section[id], .card');
+    var anchor = a ? { id: a.id || '', i: cards().indexOf(a), off: a.getBoundingClientRect().top } : null;
+    var row = document.querySelector('.view-tabs');
+    try { sessionStorage.setItem(KEY, JSON.stringify({ path: path || location.pathname, y: window.scrollY, a: anchor, sx: row ? row.scrollLeft : 0, t: Date.now() })); } catch (e) {}
+  }
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (f.target && f.target !== '_self') return;
+    remember(e.submitter || f);
+  });
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href]');
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (a.target || a.hasAttribute('download') || a.closest('.top')) return;
+    var u = new URL(a.href, location.href);
+    if (u.origin !== location.origin || u.hash) return;
+    // Same page, or a link marked data-keep that opens the same screen layout (job list, view pills).
+    if (u.pathname === location.pathname) remember(a);
+    else if (a.hasAttribute('data-keep') && !(a.getAttribute('data-keep') === 'wide' && window.innerWidth <= 1100)) remember(null, u.pathname);
+  });
+  var kept = null;
+  try { kept = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY); } catch (e) {}
+  // A pill row that scrolls sideways on phones keeps its place too.
+  var viewRow = document.querySelector('.view-tabs');
+  if (viewRow) {
+    var on = viewRow.querySelector('.on');
+    if (kept && kept.path === location.pathname && kept.sx) viewRow.scrollLeft = kept.sx;
+    else if (on) {
+      var rr = viewRow.getBoundingClientRect(), cr = on.getBoundingClientRect();
+      if (cr.left < rr.left || cr.right > rr.right) viewRow.scrollLeft += cr.left - rr.left - 16;
+    }
+  }
+  if (kept && kept.path === location.pathname && Date.now() - kept.t < 15000) {
+    // Float the message first: it leaves the page flow, so measure after it is out of the way.
+    if (box && !hasError) {
+      box.classList.add('toast');
+      setTimeout(function () { box.classList.add('gone'); }, 5000);
+    }
+    var y = kept.y, a = kept.a, el = a && ((a.id && document.getElementById(a.id)) || (a.i >= 0 && cards()[a.i])) || null;
+    if (el) {
+      var top = el.getBoundingClientRect().top + window.scrollY;
+      var pinned = parseFloat(getComputedStyle(root).getPropertyValue('--sticky-h')) || 0;
+      y = top - a.off;
+      // The spot they were at is gone (the card got shorter): show the card's top instead.
+      if (y > top + el.offsetHeight - 160) y = top - pinned - 12;
+    }
+    y = Math.max(0, y);
+    window.scrollTo(0, y);
+    // A #fragment kept through the redirect would scroll again on load; hold the kept spot.
+    if (location.hash) window.addEventListener('load', function () { window.scrollTo(0, y); });
+  }
+
+  // Errors sit next to the field they belong to, never only at the top of the page.
+  function errorSlot(field) {
+    var group = field.type === 'radio' || field.type === 'checkbox' ? field.closest('.chips, .pick, fieldset') : null;
+    return group || field;
+  }
+  function showFieldError(field, text) {
+    var id = (field.id || field.name || 'field') + '-error', slot = errorSlot(field);
+    var p = document.getElementById(id);
+    if (!p) {
+      p = document.createElement('p'); p.className = 'field-error'; p.id = id;
+      slot.insertAdjacentElement('afterend', p);
+    }
+    p.textContent = text;
+    field.setAttribute('aria-invalid', 'true');
+    field.setAttribute('aria-describedby', id);
+  }
+  function clearFieldError(field) {
+    var p = document.getElementById((field.id || field.name || 'field') + '-error');
+    if (p) p.remove();
+    field.removeAttribute('aria-invalid');
+    field.removeAttribute('aria-describedby');
+  }
+  function labelWords(field) {
+    var l = field.id && document.querySelector('label[for="' + field.id + '"]');
+    var t = (l ? l.textContent : field.name || '').toLowerCase().replace(/[^a-z ]/g, ' ');
+    return t.split(/\s+/).filter(function (w) { return w.length > 2 && w !== 'the'; });
+  }
+  function messageFor(field) {
+    var v = field.validity;
+    if (!v) return '';
+    if (v.valueMissing) return field.type === 'radio' ? 'Choose one.' : 'Required.';
+    if (v.typeMismatch && field.type === 'email') return 'Enter a valid email address.';
+    return field.validationMessage;
+  }
+  var firstBad = null;
+  // Browser checks (required, email, number ranges): shown inline instead of the browser bubble.
+  document.addEventListener('invalid', function (e) {
+    var f = e.target;
+    e.preventDefault();
+    showFieldError(f, messageFor(f));
+    if (!firstBad) {
+      firstBad = f;
+      f.focus({ preventScroll: true });
+      f.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      setTimeout(function () { firstBad = null; }, 0);
+    }
+  }, true);
+  ['input', 'change'].forEach(function (type) {
+    document.addEventListener(type, function (e) {
+      var f = e.target;
+      if (f.getAttribute && f.getAttribute('aria-invalid') === 'true' && (!f.checkValidity || f.checkValidity())) {
+        if (f.type === 'radio') document.querySelectorAll('input[name="' + f.name + '"]').forEach(clearFieldError);
+        else clearFieldError(f);
+      }
+    });
+  });
+
+  // Errors the server sent back: put each beside its field; anything not tied to a field
+  // goes to the top of the card that was submitted, so the page stays where it was.
+  if (hasError) {
+    var errs = Array.prototype.map.call(box.querySelectorAll('.error'), function (li) { return li.textContent.replace(/^Error:\s*/, '').trim(); });
+    var bad = Array.prototype.slice.call(document.querySelectorAll('[aria-invalid="true"]'));
+    var placed = {};
+    bad.forEach(function (f) {
+      var words = labelWords(f), hit = null;
+      errs.forEach(function (e) {
+        var low = e.toLowerCase();
+        if (words.some(function (w) { return low.indexOf(w) !== -1; })) { placed[e] = true; if (!hit) hit = e; }
+      });
+      var empty = (f.type === 'radio' || f.type === 'checkbox') ? false : !String(f.value || '').trim();
+      showFieldError(f, empty && f.tagName !== 'SELECT' ? 'Required.' : (hit || errs[0]));
+    });
+    if (bad.length && errs.length === 1) placed[errs[0]] = true;
+    box.querySelectorAll('.error').forEach(function (li) {
+      if (placed[li.textContent.replace(/^Error:\s*/, '').trim()]) li.remove();
+    });
+    if (!box.querySelector('li')) box.remove();
+    else {
+      var card = kept && kept.a && ((kept.a.id && document.getElementById(kept.a.id)) || (kept.a.i >= 0 && cards()[kept.a.i]));
+      if (card) card.insertBefore(box, card.firstChild);
+    }
+    var target = bad[0] || (document.body.contains(box) ? box : null);
+    if (target) {
+      target.focus({ preventScroll: true });
+      var r = target.getBoundingClientRect();
+      if (r.top < 80 || r.bottom > window.innerHeight - 80) target.scrollIntoView({ block: 'center' });
+    }
+  }
 })();
 </script>
 {% block scripts %}{% endblock %}

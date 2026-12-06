@@ -15,7 +15,7 @@ from .. import services
 from ..audit import viewed_passcode
 from ..permissions import can_open, screen_required
 from .common import attempt, picker_parts, quote_lines, to_int
-from .desk import _steps
+from .desk import _steps, view_counts
 
 
 def _visible(user, store):
@@ -68,7 +68,7 @@ def bench(request, pk=None):
             ok = attempt(request, services.submit_quote, job, user, request.POST.get("diagnosis_notes", ""),
                          None, quote_lines(request.POST),
                          success="Additional repair sent for approval." if extra
-                         else "Quote sent. Front Desk records the customer's decision.")
+                         else "Quote sent for the customer's answer.")
         elif action in ("approve", "decline") and job.assigned_tech_id == user.pk:
             # The assigned repairer may record the customer's answer too, e.g. when they call them (2026-11-20).
             ok = attempt(request, services.record_decision, job, user, action == "approve",
@@ -93,7 +93,8 @@ def bench(request, pk=None):
         kept = request.POST
 
     ctx = {"mine": mine, "open_jobs": open_jobs, "job": job, "picked": bool(pk),
-           "queue_view": queue_view, "can_open_all_jobs": can_open(request, "jobs"),
+           "queue_view": queue_view, "can_open_all_jobs": can_open(request, "jobs"), "can_repair": True,
+                      **(view_counts(request) if can_open(request, "jobs") else {}),
            "mine_count": _visible(user, store).filter(assigned_tech=user).exclude(status=m.CLOSED).count(),
            "claim_count": _visible(user, store).filter(assigned_tech__isnull=True).count()}
     if job:

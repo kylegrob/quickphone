@@ -27,7 +27,7 @@
     <a class="chip {% if low_only %}on{% endif %}" href="?{% if not low_only %}low=1{% endif %}{% if q %}&q={{ q|urlencode }}{% endif %}">Low stock only</a>
   </form>
   <div class="card table-card">
-  <table>
+  <table class="top-align">
     <thead><tr><th>SKU</th><th>Part</th><th>Supplier</th><th class="num">Unit cost</th><th class="num">On hand</th><th>Reorder at</th><th>Status</th><th>Action</th></tr></thead>
     <tbody>{% for r in rows %}
       <tr>

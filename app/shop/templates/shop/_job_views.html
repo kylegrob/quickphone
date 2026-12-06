@@ -1,0 +1,11 @@
+{# One row of Repair Jobs views, identical on the list and the work screen so switching never moves it. #}
+<nav class="chips view-tabs" aria-label="Repair job views">
+  {% if can_open_all_jobs %}<a data-keep class="chip {% if view == 'open' %}on{% endif %}" href="{% url 'jobs' %}?view=open"{% if view == 'open' %} aria-current="page"{% endif %}>In progress <span class="count">{{ open_count }}</span></a>{% endif %}
+  {% if can_repair %}
+    <a data-keep class="chip {% if view == 'my' %}on{% endif %}" href="{% url 'jobs' %}?view=my"{% if view == 'my' %} aria-current="page"{% endif %}>My work <span class="count">{{ mine_count }}</span></a>
+    <a data-keep class="chip {% if view == 'claim' %}on{% endif %}" href="{% url 'jobs' %}?view=claim"{% if view == 'claim' %} aria-current="page"{% endif %}>Open to claim <span class="count">{{ claim_count }}</span></a>
+  {% endif %}
+  {% if can_open_all_jobs %}
+    <a data-keep class="chip {% if view == 'all' %}on{% endif %}" href="{% url 'jobs' %}?view=all"{% if view == 'all' %} aria-current="page"{% endif %}>All jobs</a>
+  {% endif %}
+</nav>

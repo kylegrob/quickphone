@@ -223,7 +223,7 @@ class DeviceListTests(Base):
     def test_starter_list_is_loaded_and_offered_at_check_in(self):
         self.assertTrue(m.DeviceModel.objects.filter(brand="Apple", model="iPhone 13").exists())
         self.login(self.desk)
-        self.assertContains(self.client.get(reverse("checkin")), "iPhone 13")
+        self.assertContains(self.client.get(reverse("checkin"), {"new": 1}), "iPhone 13")
 
     def test_listed_device_is_copied_to_the_customer_device(self):
         self.post(device_model_id=self.listed("Galaxy S22").pk)
@@ -355,7 +355,7 @@ class ScreenAccessTests(Base):
     def test_the_matrix_page_lists_every_screen_and_role(self):
         self.login(self.owner)
         page = self.client.get(reverse("access")).content.decode()
-        for label in ("Dashboard", "Purchase orders", "Inventory and parts", "My repair jobs"):
+        for label in ("Store Overview", "Purchase orders", "Inventory and parts", "My repair jobs"):
             self.assertIn(label, page)
         for role in m.ROLES:
             self.assertIn(f"<th class=\"num\" scope=\"col\">{role}</th>", page)
@@ -514,11 +514,42 @@ class IntakeContactTests(Base):
         cust = m.RepairJob.objects.get(reported_issue="Contact test").customer
         self.assertEqual((cust.phone, cust.email), ("(919) 555-0901", None))
 
-    def test_fr02_search_is_by_phone_not_email(self):
+    def test_fr02_search_finds_customer_by_phone_name_or_email(self):
         self.login(self.desk)
-        select = f'href="?customer={m.Customer.objects.get(email="m.santos@example.com").pk}"'
-        self.assertContains(self.client.get(reverse("checkin"), {"phone": "555-0142"}), select)
-        self.assertNotContains(self.client.get(reverse("checkin"), {"phone": "m.santos@example.com"}), select)
+        maria = m.Customer.objects.get(email="m.santos@example.com")
+        select = f'href="?customer={maria.pk}"'
+        for text in ("555-0142", "m.santos@example.com", f"{maria.first_name} {maria.last_name}", maria.last_name.lower()):
+            self.assertContains(self.client.get(reverse("checkin"), {"phone": text}), select)
+        self.assertNotContains(self.client.get(reverse("checkin"), {"phone": "nobody"}), select)
+
+
+class SearchTests(Base):
+    """2026-12-06: Drop Off / Pickup and Repair Jobs find jobs by name, phone, email or ticket."""
+
+    def test_hub_results_tab_and_repair_jobs_search(self):
+        maria = m.Customer.objects.get(email="m.santos@example.com")
+        ticket = m.RepairJob.objects.filter(device__customer=maria).first().ticket_number
+        self.login(self.desk)
+        for text in ("Maria Santos", "m.santos@example", "555-0142", ticket):
+            r = self.client.get(reverse("checkin"), {"q": text})
+            self.assertContains(r, ticket)
+            self.assertContains(r, "Results")
+        self.login(self.manager)
+        for text in ("santos", "m.santos@example.com", "555-0142", ticket):
+            self.assertContains(self.client.get(reverse("jobs"), {"view": "all", "status": "all", "q": text}), ticket)
+        self.assertNotContains(self.client.get(reverse("jobs"), {"view": "all", "status": "all", "q": "nobody"}), ticket)
+
+
+class HubDefaultTabTests(Base):
+    """2026-12-06: Drop Off / Pickup opens on the busiest queue; ties go pickup, waiting, drop-offs."""
+
+    def test_opens_on_busiest_queue_and_url_tab_wins(self):
+        self.login(self.desk)
+        r = self.client.get(reverse("checkin"))
+        counts = {"pickup": len(r.context["pickup"]), "wait": len(r.context["waiting"]), "drop": len(r.context["appointments"])}
+        best = max(counts.values())
+        self.assertEqual(r.context["tab"], next(t for t in ("pickup", "wait", "drop") if counts[t] == best))
+        self.assertEqual(self.client.get(reverse("checkin"), {"tab": "wait"}).context["tab"], "wait")
 
 
 class POApprovalEmailTests(Base):
@@ -599,7 +630,7 @@ class VoidPaymentTests(Base):
         job = self.job("Will not charge")
         s.record_payment(job, self.desk, "5.00", "Cash")
         self.login(self.desk)
-        page = self.client.get(reverse("job_detail", args=[job.pk]))
+        page = self.client.get(reverse("job_detail", args=[job.pk]), {"view": "checkout"})
         self.assertContains(page, 'value="void_payment"')
         r = self.client.post(reverse("job_detail", args=[job.pk]),
                              {"action": "void_payment", "payment_id": job.payments.get().pk, "reason": "Wrong amount"}, follow=True)
@@ -1103,7 +1134,7 @@ class AccessibilityMarkupTests(Base):
 
     def test_quote_total_is_announced(self):
         self.login(self.desk)
-        html = self.client.get(reverse("checkin")).content.decode()
+        html = self.client.get(reverse("checkin"), {"new": 1}).content.decode()  # the check-in screen
         self.assertIn('aria-live="polite"', html)
 
 
@@ -1633,7 +1664,6 @@ class SecurityPermissionFixTests(Base):
             session.save()
             response = self.client.get(reverse("dashboard"))
             self.assertEqual([s["store"].pk for s in response.context["stores"]], [user.store_id])
-            self.assertNotContains(response, "Both stores at a glance")
             self.assertNotContains(response, "Open this store&#x27;s jobs")
 
     def test_dashboard_stays_closed_by_default_and_owner_sees_both(self):

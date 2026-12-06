@@ -283,3 +283,127 @@ dl.kv dd { overflow-wrap: anywhere; min-width: 0; }
   body.print-slip dl.kv { grid-template-columns: minmax(0, 1fr) auto; gap: 1mm 3mm; }
   body.print-slip dl.kv dd { margin: 0; text-align: right; white-space: nowrap; }
 }
+
+/* ---- Sticky header, in-place updates, required fields (Dec 6, 2026) ----
+   Desktop: the brand row scrolls away and the menu row stays pinned (--top-hide is measured in base.html).
+   Below 1100px the single brand and Menu row stays pinned and the open menu scrolls inside itself. */
+.top { position: sticky; top: var(--top-hide, -58px); z-index: 50; box-shadow: 0 1px 0 rgba(15, 29, 51, .25); }
+html { scroll-padding-top: calc(var(--sticky-h, 64px) + 12px); }
+@media (min-width: 1101px) { .sticky-side { top: calc(var(--sticky-h, 64px) + 16px); max-height: calc(100vh - var(--sticky-h, 64px) - 32px); } }
+@media (max-width: 1100px) {
+  .js .top { top: 0; }
+  .js .menu.open { max-height: calc(100vh - var(--sticky-h, 64px)); overflow-y: auto; }
+}
+
+/* Messages shown after an in-place update float under the header instead of sitting at the page top. */
+.msgs.toast { position: fixed; z-index: 60; left: 50%; top: calc(var(--sticky-h, 64px) + 12px); transform: translateX(-50%);
+  width: min(560px, calc(100% - 32px)); margin: 0; box-shadow: 0 10px 28px rgba(15, 29, 51, .18); transition: opacity .4s; }
+.msgs.toast li { margin: 0; }
+.msgs.toast li + li { margin-top: 8px; }
+.msgs.toast.gone { opacity: 0; pointer-events: none; }
+
+/* Work card buttons stay in view at the bottom of the window while the form is on screen. */
+.action-bar { position: sticky; bottom: 0; z-index: 5; background: #fff; margin: 20px -28px 0; padding: 14px 28px;
+  border-top: 1px solid var(--line); border-radius: 0 0 14px 14px; }
+/* Narrow screens: the bar is pinned to the bottom of the window so the next step is never below the fold. */
+@media (max-width: 1100px) {
+  .action-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; margin: 0; padding: 12px 16px;
+    border-radius: 0; box-shadow: 0 -8px 20px rgba(15, 29, 51, .12); }
+  main:has(.action-bar) { padding-bottom: 110px; }
+}
+@media (max-width: 640px) { .action-bar .btn { flex: 1 1 auto; } }
+
+/* Status column: pill and its next step stacked with even spacing. Counts inside filter chips. */
+.status-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.status-cell a { min-height: 24px; display: inline-flex; align-items: center; }
+.chip .count { margin-left: 8px; font-weight: 700; opacity: .75; }
+
+/* Required fields get an asterisk; screen readers already hear "required" from the attribute. */
+label:has(+ input[required], + select[required], + textarea[required])::after, .label.req::after, label.req::after {
+  content: " *"; content: " *" / ""; color: var(--bad); font-weight: 700; }
+.login label::after { content: none !important; }
+
+/* A job waiting for pickup shows payment first on narrow screens. */
+@media (max-width: 1100px) { .grid.pickup-first > aside { order: -1; } }
+
+/* Repair Jobs views: the same row in the same place on the list and the work screen. */
+.view-tabs { margin-bottom: 18px; }
+.view-tabs .chip { min-height: 44px; padding: 8px 18px; }
+@media (max-width: 1100px) { .view-row.job-open { display: none; } }
+@media (max-width: 640px) { .view-tabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; } .view-tabs .chip { flex: none; } }
+.jobs-head { min-height: 48px; }
+@media (min-width: 1101px) { .grid-left > .stack > .back-link + * { margin-top: 0; } }
+
+/* Inline field errors. */
+.field-error { color: var(--bad); font-size: 14px; font-weight: 600; margin: 6px 0 0; }
+.field-error::before { content: "! "; content: "! " / ""; }
+.card > .msgs:first-child { margin-bottom: 16px; }
+.top-back { display: inline-flex; align-items: center; min-height: 32px; margin: -8px 0 6px; font-size: 15px; font-weight: 600; text-decoration: none; }
+.top-back:hover { text-decoration: underline; }
+.decision .inline { flex: 1 1 160px; } .decision .btn { width: 100%; }
+details.void { margin: -6px 0 8px; }
+details.void > summary { min-height: 44px; color: var(--muted); font-weight: 600; list-style: none; }
+details.void > summary::-webkit-details-marker { display: none; }
+details.void > summary::after { content: "\25BE"; margin-left: 6px; }
+details.void[open] > summary::after { content: "\25B4"; }
+details.void label { margin-top: 4px; }
+
+/* ---- No nudges (Dec 6, 2026) ---- */
+/* Space for the scrollbar is always kept, so short and long pages line up (Windows shows classic scrollbars). */
+html { scrollbar-gutter: stable; }
+/* Selected and invalid states keep a 1px border and draw the extra weight as a shadow, so nothing resizes. */
+.item.sel, .jobcard.sel { border: 1px solid var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+[aria-invalid="true"] { border: 1px solid var(--bad) !important; box-shadow: 0 0 0 1px var(--bad); }
+/* The open menu on narrow screens floats over the page instead of pushing it down. */
+@media (max-width: 1100px) {
+  .js .menu.open { position: absolute; left: 0; right: 0; top: 100%; background: var(--navy); padding: 8px 16px 14px;
+    box-shadow: 0 12px 24px rgba(15, 29, 51, .25); }
+}
+/* Rows that open an inline form grow downward only; the rest of the row stays put. */
+table.top-align td { vertical-align: top; }
+.jobs-head { flex-wrap: nowrap; align-items: center; }
+@media (max-width: 640px) { .jobs-head { margin-bottom: 16px; } .jobs-head .btn { min-height: 44px; padding: 8px 14px; font-size: 15px; } }
+
+/* ---- Drop Off / Pickup (Dec 6, 2026) ---- */
+.hub-search { display: flex; gap: 12px; align-items: flex-end; margin-bottom: 24px; }
+.hub-search .grow { flex: 1; }
+.hub-search label { margin-top: 0; }
+.hub-results { margin-bottom: 24px; }
+.cust { background: var(--sel); border-radius: 12px; padding: 14px 18px; display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
+.cust + .jobrow { border-top: 0; }
+.jobrow + .cust { margin-top: 16px; }
+.jobrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); margin: -10px -28px 16px; padding: 0 28px; }
+.tabs a { padding: 14px 16px 12px; text-decoration: none; color: var(--muted); font-weight: 600; border-bottom: 3px solid transparent; margin-bottom: -1px; display: inline-flex; gap: 8px; align-items: center; min-height: 48px; white-space: nowrap; }
+.tabs a.on { color: var(--ink); border-color: var(--accent); }
+.tabs .badge { background: #e5e7eb; color: var(--ink); margin: 0; }
+.tabs a.on .badge { background: var(--accent); color: #fff; }
+.tabs .short { display: none; }
+.day-chips { margin-bottom: 16px; }
+.queues .item .time.mono { font-size: 16px; }
+.back-top { margin: -8px 0 6px; }
+@media (max-width: 640px) {
+  .tabs { margin: -4px -16px 14px; padding: 0 4px; }
+  .tabs a { flex: 1; justify-content: center; padding: 12px 6px; gap: 6px; font-size: 15px; }
+  .tabs .long { display: none; }
+  .tabs .short { display: inline; }
+  .hub-search { flex-wrap: wrap; }
+  .hub-search .btn { flex: 1; }
+  .day-chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+  .day-chips .chip { flex: none; }
+}
+html { background: var(--bg); }
+.pay-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+@media (max-width: 640px) {
+  .hub-head .actions { width: 100%; }
+  .hub-head .actions .btn { flex: 1; }
+  .hub-search .grow { flex: 1 1 100%; }
+}
+.queues { min-height: 60vh; }
+/* Search results tab sits beside the queues; on phones the row scrolls instead of clipping. */
+.tabs { overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+@media (max-width: 700px) { .tabs a { flex: 1 0 auto; } }
+@media (max-width: 460px) { .tabs { margin-left: -16px; margin-right: -16px; padding: 0 2px; gap: 0; } .tabs a { padding: 12px 7px; gap: 5px; font-size: 14px; } }
+@media (max-width: 400px) { .tabs a { padding: 12px 5px; gap: 4px; font-size: 13px; } .tabs .badge { padding: 1px 6px; } }
+.tabs a.empty:not(.on) { color: #9ca3af; } .tabs a.empty:not(.on) .badge { background: #f3f4f6; color: #9ca3af; }
