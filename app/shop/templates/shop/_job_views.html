@@ -1,13 +1,13 @@
 {# One row of Repair Jobs views, identical on the list and the work screen so switching never moves it. #}
 <nav class="chips view-tabs" aria-label="Repair job views">
-  {% if can_open_all_jobs %}<a class="chip {% if view == 'open' %}on{% endif %}" href="{% url 'jobs' %}?view=open"{% if view == 'open' %} aria-current="page"{% endif %}>All open jobs</a>{% endif %}
+  {% if can_open_all_jobs %}<a class="chip {% if view == 'open' %}on{% endif %}" href="{% url 'jobs' %}?view=open"{% if view == 'open' %} aria-current="page"{% endif %}>All open jobs <span class="count">{{ open_count }}</span></a>{% endif %}
   {% if can_repair %}
     <a class="chip {% if view == 'my' %}on{% endif %}" href="{% url 'jobs' %}?view=my"{% if view == 'my' %} aria-current="page"{% endif %}>My work <span class="count">{{ mine_count }}</span></a>
     <a class="chip {% if view == 'claim' %}on{% endif %}" href="{% url 'jobs' %}?view=claim"{% if view == 'claim' %} aria-current="page"{% endif %}>Open to claim <span class="count">{{ claim_count }}</span></a>
   {% endif %}
   {% if can_open_all_jobs %}
-    <a class="chip {% if view == 'answers' %}on{% endif %}" href="{% url 'jobs' %}?view=answers"{% if view == 'answers' %} aria-current="page"{% endif %}>Needs customer response</a>
-    <a class="chip {% if view == 'pickup' %}on{% endif %}" href="{% url 'jobs' %}?view=pickup"{% if view == 'pickup' %} aria-current="page"{% endif %}>Ready for pickup</a>
+    <a class="chip {% if view == 'answers' %}on{% endif %}" href="{% url 'jobs' %}?view=answers"{% if view == 'answers' %} aria-current="page"{% endif %}>Needs customer response <span class="count">{{ answers_count }}</span></a>
+    <a class="chip {% if view == 'pickup' %}on{% endif %}" href="{% url 'jobs' %}?view=pickup"{% if view == 'pickup' %} aria-current="page"{% endif %}>Ready for pickup <span class="count">{{ pickup_count }}</span></a>
     <a class="chip {% if view == 'all' %}on{% endif %}" href="{% url 'jobs' %}?view=all"{% if view == 'all' %} aria-current="page"{% endif %}>All jobs</a>
   {% endif %}
 </nav>

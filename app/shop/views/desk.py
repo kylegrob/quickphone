@@ -267,6 +267,15 @@ def appointment_cancel(request, pk):
 
 # Repair jobs (FR02, FR06, UC-13) ----------------------------------------------
 
+def view_counts(request):
+    """Counts shown in the Repair Jobs view pills and the status filter (active store)."""
+    here = store_jobs(request).filter(store=request.store)
+    by_status = {s: here.filter(status=s).count() for s in m.OPEN_STATUSES}
+    return {"counts": by_status, "open_count": sum(by_status.values()),
+            "answers_count": by_status[m.AWAITING_APPROVAL],
+            "pickup_count": by_status[m.READY] + by_status[m.UNREPAIRED]}
+
+
 @screen_required("workspace")
 def jobs(request):
     view = request.GET.get("view", "open")
@@ -302,8 +311,7 @@ def jobs(request):
         if len(digits) >= 4:
             match |= Q(device__customer__in=_customers_by_phone(q).values("pk"))
         qs = qs.filter(match)
-    counts = {s: store_jobs(request).filter(store=request.store, status=s).count() for s in m.OPEN_STATUSES}
-    ctx = {"jobs": qs, "q": q, "status": status, "counts": counts, "statuses": m.JOB_STATUSES, "view": view,
+    ctx = {"jobs": qs, "q": q, "status": status, "statuses": m.JOB_STATUSES, "view": view, **view_counts(request),
            "can_repair": can_open(request, "bench"), "can_open_all_jobs": True,
            "can_checkin": can_open(request, "checkin")}
     if ctx["can_repair"]:

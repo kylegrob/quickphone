@@ -3,16 +3,13 @@
 {% block content %}
 {% include "shop/_jobs_head.html" %}
 {% include "shop/_job_views.html" %}
-<div class="tiles status-tiles">
-  {% for s, n in counts.items %}<a class="tile" href="?view=open&status={{ s|urlencode }}"><span class="muted">{{ s }}</span><div class="n">{{ n }}</div></a>{% endfor %}
-</div>
 <form method="get" class="card" style="margin-bottom:22px">
   <input type="hidden" name="view" value="{{ view }}">
   <div class="row" style="align-items:end">
     <div style="grid-column: span 2"><label for="q">Ticket number or phone</label><input type="search" id="q" name="q" value="{{ q }}" placeholder="QP-1049 or (919) 555-0142"></div>
     <div><label for="status">Status</label><select id="status" name="status">
       <option value="open" {% if status == "open" %}selected{% endif %}>All open jobs</option>
-      {% for s in statuses %}<option {% if status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+      {% for s in statuses %}<option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s }}{% for k, n in counts.items %}{% if k == s %} ({{ n }}){% endif %}{% endfor %}</option>{% endfor %}
       <option value="all" {% if status == "all" %}selected{% endif %}>All jobs</option>
     </select></div>
     <div><button class="btn dark block" type="submit">Search</button></div>
