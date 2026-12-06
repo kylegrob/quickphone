@@ -347,3 +347,19 @@ details.void > summary::-webkit-details-marker { display: none; }
 details.void > summary::after { content: "\25BE"; margin-left: 6px; }
 details.void[open] > summary::after { content: "\25B4"; }
 details.void label { margin-top: 4px; }
+
+/* ---- No nudges (Dec 6, 2026) ---- */
+/* Space for the scrollbar is always kept, so short and long pages line up (Windows shows classic scrollbars). */
+html { scrollbar-gutter: stable; }
+/* Selected and invalid states keep a 1px border and draw the extra weight as a shadow, so nothing resizes. */
+.item.sel, .jobcard.sel { border: 1px solid var(--focus); box-shadow: 0 0 0 1px var(--focus); }
+[aria-invalid="true"] { border: 1px solid var(--bad) !important; box-shadow: 0 0 0 1px var(--bad); }
+/* The open menu on narrow screens floats over the page instead of pushing it down. */
+@media (max-width: 1100px) {
+  .js .menu.open { position: absolute; left: 0; right: 0; top: 100%; background: var(--navy); padding: 8px 16px 14px;
+    box-shadow: 0 12px 24px rgba(15, 29, 51, .25); }
+}
+/* Rows that open an inline form grow downward only; the rest of the row stays put. */
+table.top-align td { vertical-align: top; }
+.jobs-head { flex-wrap: nowrap; align-items: center; }
+@media (max-width: 640px) { .jobs-head { margin-bottom: 16px; } .jobs-head .btn { min-height: 44px; padding: 8px 14px; font-size: 15px; } }

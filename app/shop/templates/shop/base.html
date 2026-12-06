@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Quick Phone{% endblock %} · Quick Phone</title>
-<link rel="stylesheet" href="{% static 'shop/app.css' %}?v=9">
+<link rel="stylesheet" href="{% static 'shop/app.css' %}?v=10">
 <script>document.documentElement.classList.add('js');</script>
 </head>
 <body{% block body_class %}{% endblock %}>
@@ -86,10 +86,11 @@
   // instead of jumping to the top. Anchored to the card they used, so a card that changes size still lines up.
   var KEY = 'qp-keep';
   function cards() { return Array.prototype.slice.call(document.querySelectorAll('.card')); }
-  function remember(el) {
+  function remember(el, path) {
     var a = el && el.closest && el.closest('.card[id], section[id], .card');
     var anchor = a ? { id: a.id || '', i: cards().indexOf(a), off: a.getBoundingClientRect().top } : null;
-    try { sessionStorage.setItem(KEY, JSON.stringify({ path: location.pathname, y: window.scrollY, a: anchor, t: Date.now() })); } catch (e) {}
+    var row = document.querySelector('.view-tabs');
+    try { sessionStorage.setItem(KEY, JSON.stringify({ path: path || location.pathname, y: window.scrollY, a: anchor, sx: row ? row.scrollLeft : 0, t: Date.now() })); } catch (e) {}
   }
   document.addEventListener('submit', function (e) {
     var f = e.target;
@@ -101,10 +102,23 @@
     if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     if (a.target || a.hasAttribute('download') || a.closest('.top')) return;
     var u = new URL(a.href, location.href);
-    if (u.origin === location.origin && u.pathname === location.pathname && !u.hash) remember(a);
+    if (u.origin !== location.origin || u.hash) return;
+    // Same page, or a link marked data-keep that opens the same screen layout (job list, view pills).
+    if (u.pathname === location.pathname) remember(a);
+    else if (a.hasAttribute('data-keep') && !(a.getAttribute('data-keep') === 'wide' && window.innerWidth <= 1100)) remember(null, u.pathname);
   });
   var kept = null;
   try { kept = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY); } catch (e) {}
+  // A pill row that scrolls sideways on phones keeps its place too.
+  var viewRow = document.querySelector('.view-tabs');
+  if (viewRow) {
+    var on = viewRow.querySelector('.on');
+    if (kept && kept.path === location.pathname && kept.sx) viewRow.scrollLeft = kept.sx;
+    else if (on) {
+      var rr = viewRow.getBoundingClientRect(), cr = on.getBoundingClientRect();
+      if (cr.left < rr.left || cr.right > rr.right) viewRow.scrollLeft += cr.left - rr.left - 16;
+    }
+  }
   if (kept && kept.path === location.pathname && Date.now() - kept.t < 15000) {
     // Float the message first: it leaves the page flow, so measure after it is out of the way.
     if (box && !hasError) {

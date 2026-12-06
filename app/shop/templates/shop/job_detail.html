@@ -134,7 +134,7 @@
   function sync() {
     const ok = [...boxes].every(b => b.checked);
     btn.disabled = !ok;
-    hint.textContent = ok ? '' : 'Tick both boxes to release.';
+    hint.style.visibility = ok ? 'hidden' : '';
   }
   boxes.forEach(b => b.addEventListener('change', sync));
   sync();
