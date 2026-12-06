@@ -303,9 +303,15 @@ def jobs(request):
             match |= Q(device__customer__in=_customers_by_phone(q).values("pk"))
         qs = qs.filter(match)
     counts = {s: store_jobs(request).filter(store=request.store, status=s).count() for s in m.OPEN_STATUSES}
-    return render(request, "shop/jobs.html", {"jobs": qs, "q": q, "status": status, "counts": counts,
-                                              "statuses": m.JOB_STATUSES, "view": view,
-                                              "can_repair": can_open(request, "bench")})
+    ctx = {"jobs": qs, "q": q, "status": status, "counts": counts, "statuses": m.JOB_STATUSES, "view": view,
+           "can_repair": can_open(request, "bench"), "can_open_all_jobs": True,
+           "can_checkin": can_open(request, "checkin")}
+    if ctx["can_repair"]:
+        from .bench import _visible
+        mine = _visible(request.user, request.store)
+        ctx["mine_count"] = mine.filter(assigned_tech=request.user).exclude(status=m.CLOSED).count()
+        ctx["claim_count"] = mine.filter(assigned_tech__isnull=True).count()
+    return render(request, "shop/jobs.html", ctx)
 
 
 @screen_required("workspace")

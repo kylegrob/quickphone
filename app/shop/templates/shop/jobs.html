@@ -1,21 +1,8 @@
 {% extends "shop/base.html" %}
 {% block title %}Repair jobs{% endblock %}
 {% block content %}
-<div class="page-head">
-  <div><h1>Repair Jobs</h1><p>{{ active_store.store_name }} · find a job, record a customer decision, or follow pickup.</p></div>
-  <a class="btn primary" href="{% url 'checkin' %}#device-check-in">Check in a device</a>
-</div>
-<nav class="chips" aria-label="Repair job views" style="margin-bottom:18px">
-  <a class="chip {% if view == 'open' %}on{% endif %}" href="{% url 'jobs' %}?view=open">All open jobs</a>
-  {% if can_repair %}
-    <a class="chip" href="{% url 'jobs' %}?view=my">My work</a>
-    <a class="chip" href="{% url 'jobs' %}?view=claim">Open to claim</a>
-  {% endif %}
-  <a class="chip {% if view == 'answers' %}on{% endif %}" href="{% url 'jobs' %}?view=answers">Needs customer response</a>
-  <a class="chip {% if view == 'pickup' %}on{% endif %}" href="{% url 'jobs' %}?view=pickup">Ready for pickup</a>
-  <a class="chip {% if view == 'all' %}on{% endif %}" href="{% url 'jobs' %}?view=all">All jobs</a>
-</nav>
-{% if view == 'answers' %}<p class="muted">Record the customer's approval or decline on the job.</p>{% elif view == 'pickup' %}<p class="muted">Jobs ready for pickup or returned unrepaired.</p>{% elif view == 'all' %}<p class="muted">Closed and open jobs for this store.</p>{% else %}<p class="muted">Jobs that still need work or follow-up.</p>{% endif %}
+{% include "shop/_jobs_head.html" %}
+{% include "shop/_job_views.html" %}
 <div class="tiles status-tiles">
   {% for s, n in counts.items %}<a class="tile" href="?view=open&status={{ s|urlencode }}"><span class="muted">{{ s }}</span><div class="n">{{ n }}</div></a>{% endfor %}
 </div>

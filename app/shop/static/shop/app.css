@@ -325,3 +325,9 @@ label:has(+ input[required], + select[required], + textarea[required])::after, .
 
 /* A job waiting for pickup shows payment first on narrow screens. */
 @media (max-width: 1100px) { .grid.pickup-first > aside { order: -1; } }
+
+/* Repair Jobs views: the same row in the same place on the list and the work screen. */
+.view-tabs { margin-bottom: 18px; }
+.view-tabs .chip { min-height: 44px; padding: 8px 18px; }
+@media (max-width: 1100px) { .view-row.job-open { display: none; } }
+@media (max-width: 640px) { .view-tabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; } .view-tabs .chip { flex: none; } }

@@ -1,17 +1,11 @@
 {% extends "shop/base.html" %}
 {% block title %}Repair Jobs{% endblock %}
 {% block content %}
-<div class="page-head">
-  <div><h1>Repair Jobs</h1></div>
-</div>
+{% include "shop/_jobs_head.html" %}
+<div class="view-row{% if picked and job %} job-open{% endif %}">{% include "shop/_job_views.html" with view=queue_view %}</div>
 
 <div class="grid-left{% if picked and job %} job-open{% endif %}">
 <nav aria-label="My jobs" class="joblist">
-  <div class="chips" style="margin-bottom:14px">
-    <a class="chip {% if queue_view == 'my' %}on{% endif %}" href="{% url 'jobs' %}?view=my">My work <span class="count">{{ mine_count }}</span></a>
-    <a class="chip {% if queue_view == 'claim' %}on{% endif %}" href="{% url 'jobs' %}?view=claim">Open to claim <span class="count">{{ claim_count }}</span></a>
-    {% if can_open_all_jobs %}<a class="chip" href="{% url 'jobs' %}?view=open">All open jobs</a>{% endif %}
-  </div>
   {% if queue_view == "my" %}{% for j in mine %}
     <a class="jobcard {% if job.pk == j.pk %}sel{% endif %}" href="{% url 'job_detail' j.pk %}?view=work">
       <div class="top-line"><span class="mono">{{ j.ticket_number }}</span><span class="pill {{ j.status|slugify }}">{{ j.status }}</span></div>
