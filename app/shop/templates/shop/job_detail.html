@@ -6,11 +6,11 @@
   <div><h1><span class="mono">{{ job.ticket_number }}</span> · {{ job.device }}</h1>
   <p>{{ job.store.store_name }} · checked in {{ job.check_in_at|date:"M j, g:i A" }}</p></div>
   <div class="actions"><span class="pill {{ job.status|slugify }}" style="font-size:16px">{{ job.status }}</span>
-  {% if job.status == "Ready for Pickup" %}<a class="btn primary" href="#payment">Take payment</a>{% elif job.status == "Returned Unrepaired" %}<a class="btn primary" href="#payment">Release device</a>{% elif can_repair_job and job.status != "Closed" %}<a class="btn" href="{% url 'job_detail' job.pk %}?view=work">Open in My Work</a>{% endif %}
+  {% if job.status == "Awaiting Approval" %}<a class="btn primary" href="#decision">Record answer</a>{% elif job.status == "Ready for Pickup" %}<a class="btn primary" href="#payment">Take payment</a>{% elif job.status == "Returned Unrepaired" %}<a class="btn primary" href="#payment">Release device</a>{% elif can_repair_job and job.status != "Closed" %}<a class="btn" href="{% url 'job_detail' job.pk %}?view=work">Open in My Work</a>{% endif %}
   <a class="btn" href="{% url 'job_ticket' job.pk %}?print=1">Reprint ticket and tag</a></div>
 </div>
 
-<div class="grid{% if job.status == "Ready for Pickup" or job.status == "Returned Unrepaired" %} pickup-first{% endif %}">
+<div class="grid{% if job.status == "Ready for Pickup" or job.status == "Returned Unrepaired" or job.status == "Awaiting Approval" %} pickup-first{% endif %}">
 <div class="stack">
   <section class="card">
     {% include "shop/_steps.html" %}
@@ -38,13 +38,27 @@
   <section class="card">
     <h2>Quote</h2>
     {% include "shop/_quotes.html" %}
-    {% include "shop/_decision.html" %}
   </section>
 
   {% include "shop/_history.html" %}
 </div>
 
-<aside class="stack">
+<aside class="stack{% if job.status == "Awaiting Approval" %} sticky-side{% endif %}">
+  {% if job.status == "Awaiting Approval" %}
+  <section class="card summary" id="decision" aria-labelledby="decision-h">
+    <h2 id="decision-h">Customer's answer</h2>
+    {% for q in quotes %}{% if q.decision == "Pending" %}
+      {% if job.has_approved_quote %}<p class="muted" style="margin:4px 0 0">Additional repair</p>{% endif %}
+      <dl class="kv" style="margin:12px 0">
+        {% for l in q.lines.all %}<dt>{{ l.part }}{% if l.quantity > 1 %} × {{ l.quantity }}{% endif %}</dt><dd>${{ l.line_total|floatformat:2 }}</dd>{% endfor %}
+        <dt>Labor</dt><dd>${{ q.labor_amount }}</dd>
+        <dt><strong>Total</strong></dt><dd><strong>${{ q.total_amount }}</strong></dd>
+      </dl>
+    {% endif %}{% endfor %}
+    {% if can_contact %}<p style="margin:0">{{ job.customer }} · <a href="tel:{{ job.customer.phone }}">{{ job.customer.phone }}</a></p>{% endif %}
+    {% include "shop/_decision.html" %}
+  </section>
+  {% endif %}
   {% if job.status == "Ready for Pickup" or job.status == "Returned Unrepaired" or job.status == "Closed" %}
   <section class="card">
     <h2>Pickup notification</h2>

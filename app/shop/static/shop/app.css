@@ -340,3 +340,4 @@ label:has(+ input[required], + select[required], + textarea[required])::after, .
 .card > .msgs:first-child { margin-bottom: 16px; }
 .top-back { display: inline-flex; align-items: center; min-height: 32px; margin: -8px 0 6px; font-size: 15px; font-weight: 600; text-decoration: none; }
 .top-back:hover { text-decoration: underline; }
+.decision .inline { flex: 1 1 160px; } .decision .btn { width: 100%; }
