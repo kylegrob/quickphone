@@ -363,3 +363,40 @@ html { scrollbar-gutter: stable; }
 table.top-align td { vertical-align: top; }
 .jobs-head { flex-wrap: nowrap; align-items: center; }
 @media (max-width: 640px) { .jobs-head { margin-bottom: 16px; } .jobs-head .btn { min-height: 44px; padding: 8px 14px; font-size: 15px; } }
+
+/* ---- Drop Off / Pickup (Dec 6, 2026) ---- */
+.hub-search { display: flex; gap: 12px; align-items: flex-end; margin-bottom: 24px; }
+.hub-search .grow { flex: 1; }
+.hub-search label { margin-top: 0; }
+.hub-results { margin-bottom: 24px; }
+.cust { background: var(--sel); border-radius: 12px; padding: 14px 18px; display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap; }
+.cust + .jobrow { border-top: 0; }
+.jobrow + .cust { margin-top: 16px; }
+.jobrow { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+.tabs { display: flex; gap: 6px; border-bottom: 1px solid var(--line); margin: -10px -28px 16px; padding: 0 28px; }
+.tabs a { padding: 14px 16px 12px; text-decoration: none; color: var(--muted); font-weight: 600; border-bottom: 3px solid transparent; margin-bottom: -1px; display: inline-flex; gap: 8px; align-items: center; min-height: 48px; white-space: nowrap; }
+.tabs a.on { color: var(--ink); border-color: var(--accent); }
+.tabs .badge { background: #e5e7eb; color: var(--ink); margin: 0; }
+.tabs a.on .badge { background: var(--accent); color: #fff; }
+.tabs .short { display: none; }
+.day-chips { margin-bottom: 16px; }
+.queues .item .time.mono { font-size: 16px; }
+.back-top { margin: -8px 0 6px; }
+@media (max-width: 640px) {
+  .tabs { margin: -4px -16px 14px; padding: 0 4px; }
+  .tabs a { flex: 1; justify-content: center; padding: 12px 6px; gap: 6px; font-size: 15px; }
+  .tabs .long { display: none; }
+  .tabs .short { display: inline; }
+  .hub-search { flex-wrap: wrap; }
+  .hub-search .btn { flex: 1; }
+  .day-chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+  .day-chips .chip { flex: none; }
+}
+html { background: var(--bg); }
+.pay-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+@media (max-width: 640px) {
+  .hub-head .actions { width: 100%; }
+  .hub-head .actions .btn { flex: 1; }
+  .hub-search .grow { flex: 1 1 100%; }
+}
+.queues { min-height: 60vh; }

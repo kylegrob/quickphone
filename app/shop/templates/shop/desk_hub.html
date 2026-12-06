@@ -1,0 +1,68 @@
+{% extends "shop/base.html" %}
+{% block title %}Drop Off / Pickup{% endblock %}
+{% block content %}
+<div class="page-head hub-head">
+  <div><h1>Drop Off / Pickup</h1></div>
+  <div class="actions"><a class="btn" href="{% url 'appointment_new' %}?date={{ day|date:'Y-m-d' }}">Book appointment</a>
+  <a class="btn primary" href="{% url 'checkin' %}?new=1">New check-in</a></div>
+</div>
+
+<form method="get" class="card hub-search" role="search">
+  <div class="grow"><label for="q">Customer phone or ticket number</label>
+  <input type="search" id="q" name="q" value="{{ q }}" placeholder="(919) 555-0142 or QP-1049" autocomplete="off"></div>
+  <button class="btn dark" type="submit">Find</button>
+</form>
+
+{% if q %}
+<section class="card hub-results" aria-labelledby="results-h">
+  <h2 id="results-h" class="sr-only">Search results</h2>
+  {% for c, cjobs in results %}
+    <div class="cust"><div><strong>{{ c }}</strong>{% if can_contact %}<div class="muted">{{ c.phone }}{% if c.email %} · {{ c.email }}{% endif %}</div>{% endif %}</div>
+      <a class="btn small" href="{% url 'checkin' %}?customer={{ c.pk }}">Check in a device</a></div>
+    {% for j in cjobs %}
+      <div class="jobrow"><div><span class="mono">{{ j.ticket_number }}</span> · {{ j.device }} <span class="pill {{ j.status|slugify }}">{{ j.status }}</span>
+        <div class="part-sub">{{ j.reported_issue|truncatechars:60 }}</div></div>
+        {% if desk and j.status == "Awaiting Approval" %}<a class="btn small dark" href="{% url 'job_detail' j.pk %}?view=answer">Record answer</a>
+        {% elif desk and j.status == "Ready for Pickup" %}<a class="btn small dark" href="{% url 'job_detail' j.pk %}?view=checkout">Take payment</a>
+        {% elif desk and j.status == "Returned Unrepaired" %}<a class="btn small dark" href="{% url 'job_detail' j.pk %}?view=checkout">Release device</a>
+        {% else %}<a class="small" href="{% url 'job_detail' j.pk %}">View</a>{% endif %}</div>
+    {% endfor %}
+  {% empty %}<p class="muted" style="margin:0">No customer or ticket matches.</p>{% endfor %}
+</section>
+{% endif %}
+
+<section class="card queues">
+  <nav class="tabs" aria-label="Queues">
+    <a href="?tab=drop&date={{ day|date:'Y-m-d' }}" class="{% if tab == 'drop' %}on{% endif %}"{% if tab == 'drop' %} aria-current="page"{% endif %}>Drop-offs <span class="badge">{{ appointments|length }}</span></a>
+    {% if desk %}
+    <a href="?tab=wait" class="{% if tab == 'wait' %}on{% endif %}"{% if tab == 'wait' %} aria-current="page"{% endif %}><span class="long">Waiting on customer</span><span class="short">Waiting</span> <span class="badge">{{ waiting|length }}</span></a>
+    <a href="?tab=pickup" class="{% if tab == 'pickup' %}on{% endif %}"{% if tab == 'pickup' %} aria-current="page"{% endif %}><span class="long">Ready for pickup</span><span class="short">Pickup</span> <span class="badge">{{ pickup|length }}</span></a>
+    {% endif %}
+  </nav>
+
+  {% if tab == "drop" %}
+    <div class="chips day-chips">{% for d in days %}<a class="chip {% if d == day %}on{% endif %}" href="?tab=drop&date={{ d|date:'Y-m-d' }}">{% if forloop.first %}Today, {% endif %}{{ d|date:"D, M j" }}</a>{% endfor %}</div>
+    {% for a in appointments %}
+      <div class="item">
+        <div class="time">{{ a.scheduled_at|time:"g:i A" }}</div>
+        <div class="grow"><strong>{{ a.customer }}</strong><div class="sub">{% if a.repair_type %}{{ a.repair_type }}, {% endif %}{{ a.duration_minutes }} min{% if can_contact %} · {{ a.customer.phone }}{% endif %} · Tech: {{ a.technician.first_name|default:"open" }}</div></div>
+        <a class="btn small" href="{% url 'appointment_edit' a.pk %}">Reschedule</a>
+        <form method="post" action="{% url 'appointment_cancel' a.pk %}" class="inline" onsubmit="return confirm('Cancel this appointment?')">{% csrf_token %}<button class="btn small danger">Cancel</button></form>
+        <a class="btn small dark" href="{% url 'checkin' %}?appointment={{ a.pk }}">Start check-in</a>
+      </div>
+    {% empty %}<p class="muted">No appointments.</p>{% endfor %}
+  {% elif tab == "wait" %}
+    {% for j in waiting %}
+      <div class="item"><div class="time mono">{{ j.ticket_number }}</div>
+        <div class="grow"><strong>{{ j.device.customer }}</strong><div class="sub">{{ j.device }}{% if j.has_approved_quote %} · additional repair{% endif %}{% if can_contact %} · {{ j.device.customer.phone }}{% endif %}</div></div>
+        <a class="btn small dark" href="{% url 'job_detail' j.pk %}?view=answer">Record answer</a></div>
+    {% empty %}<p class="muted">No quotes are waiting on a customer.</p>{% endfor %}
+  {% else %}
+    {% for j in pickup %}
+      <div class="item"><div class="time mono">{{ j.ticket_number }}</div>
+        <div class="grow"><strong>{{ j.device.customer }}</strong><div class="sub">{{ j.device }} · {% if j.status == "Returned Unrepaired" %}returned unrepaired{% else %}${{ j.final_cost|floatformat:2 }}{% endif %} · notification {% if j.email_status == "Sent" %}sent {{ j.email_sent_at|date:"M j" }}{% else %}not sent{% endif %}</div></div>
+        <a class="btn small dark" href="{% url 'job_detail' j.pk %}?view=checkout">{% if j.status == "Returned Unrepaired" %}Release device{% else %}Take payment{% endif %}</a></div>
+    {% empty %}<p class="muted">Nothing is ready for pickup.</p>{% endfor %}
+  {% endif %}
+</section>
+{% endblock %}

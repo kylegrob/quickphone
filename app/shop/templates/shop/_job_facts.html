@@ -1,0 +1,10 @@
+<section class="card">
+  <dl class="kv">
+    <dt>Customer</dt><dd><strong>{{ job.customer }}</strong>{% if can_contact %} · <a href="tel:{{ job.customer.phone }}">{{ job.customer.phone }}</a>{% if job.customer.email %} · {{ job.customer.email }}{% endif %}{% endif %}</dd>
+    <dt>Device</dt><dd>{{ job.device }}{% if job.device.serial_or_imei %} · <span class="mono">{{ job.device.serial_or_imei }}</span>{% endif %}</dd>
+    <dt>Reported problem</dt><dd>{{ job.reported_issue }}</dd>
+    {% if job.diagnosis_notes %}<dt>Diagnosis</dt><dd>{{ job.diagnosis_notes }}</dd>{% endif %}
+    {% if job.repair_notes %}<dt>Repair notes</dt><dd>{{ job.repair_notes }}</dd>{% endif %}
+    <dt>Technician</dt><dd>{{ job.assigned_tech|default:"Open" }}</dd>
+  </dl>
+</section>

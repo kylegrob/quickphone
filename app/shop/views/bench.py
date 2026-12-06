@@ -68,7 +68,7 @@ def bench(request, pk=None):
             ok = attempt(request, services.submit_quote, job, user, request.POST.get("diagnosis_notes", ""),
                          None, quote_lines(request.POST),
                          success="Additional repair sent for approval." if extra
-                         else "Quote sent. Front Desk records the customer's decision.")
+                         else "Quote sent for the customer's answer.")
         elif action in ("approve", "decline") and job.assigned_tech_id == user.pk:
             # The assigned repairer may record the customer's answer too, e.g. when they call them (2026-11-20).
             ok = attempt(request, services.record_decision, job, user, action == "approve",

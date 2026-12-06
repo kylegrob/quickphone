@@ -26,7 +26,7 @@ ALLOW_SELF_APPROVAL_OF_PO = True
 # own-job work, the Owner role) stay in code and do not change with screen access.
 SCREENS = {
     "dashboard": ("Store Overview: open repairs, low stock, orders to approve", (OWNER,)),
-    "checkin": ("Front Desk: appointments, check-in and quote decisions", CHECKIN_ROLES),
+    "checkin": ("Drop Off / Pickup: appointments, check-in, quote answers and pickup", CHECKIN_ROLES),
     "jobs": ("Repair jobs: customer approval, payment, release", DESK_ROLES),
     "bench": ("My repair jobs: diagnosis, quotes, repair work", BENCH_ROLES),
     "inventory": ("Inventory and parts", STOCK_ROLES),
@@ -123,7 +123,7 @@ class ActiveStoreMiddleware:
 # screen key, label, URL name
 NAV = [
     ("dashboard", "Store Overview", "dashboard"),
-    ("checkin", "Front Desk", "checkin"),
+    ("checkin", "Drop Off / Pickup", "checkin"),
     ("workspace", "Repair Jobs", "jobs"),
     ("inventory", "Inventory", "inventory"),
     ("orders", "Purchase orders", "po_list"),
@@ -145,6 +145,8 @@ def nav_context(request):
         "staff": "staff", "staff_new": "staff", "staff_edit": "staff", "supplier_new": "staff",
         "supplier_edit": "staff", "store_edit": "staff",
     }.get(current, "")
+    if current == "job_detail" and request.GET.get("view") in ("checkout", "answer"):
+        section = "checkin"  # the customer steps belong to Drop Off / Pickup
     ctx = {
         "nav_items": [(reverse(url), label, key == section) for key, label, url in NAV if can_open(request, key)]
         + ([(reverse("access"), "Access", section == "access"),

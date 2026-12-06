@@ -1,60 +1,20 @@
 {% extends "shop/base.html" %}
-{% block title %}Front Desk{% endblock %}{% block content %}
-<div class="page-head">
-  <div><h1>Front Desk</h1><p>Appointments, device check-in, and customer quote decisions.</p></div>
-  <nav class="actions" aria-label="Front Desk tasks">
-    <a class="btn" href="#appts">Appointments</a>
-    <a class="btn primary" href="#device-check-in">Check in a device</a>
-    {% if can_see_quote_decisions and awaiting_answer %}<a class="btn" href="#quote-decisions">Customer quote decisions <span class="badge" style="margin-left:8px">{{ awaiting_answer|length }}</span></a>{% endif %}
-  </nav>
-</div>
+{% block title %}Check in{% endblock %}{% block content %}
+<a class="top-back" href="{% url 'checkin' %}">&larr; Drop Off / Pickup</a>
+<div class="page-head"><div><h1>Check in{% if customer %} · {{ customer }}{% endif %}</h1>
+  <p>{{ active_store.store_name }}{% if appointment %} · {{ appointment.scheduled_at|time:"g:i A" }} appointment{% else %} · Walk-in{% endif %}</p></div></div>
 
 <div class="grid">
 <div class="stack">
-  {% if can_see_quote_decisions and awaiting_answer %}
-  <section class="card" id="quote-decisions" aria-labelledby="answers">
-    <h2 id="answers">Customer quote decisions</h2>
-    {% for j in awaiting_answer %}
-      <div class="item"><div class="grow"><strong><span class="mono">{{ j.ticket_number }}</span> · {{ j.device }}</strong>
-        <div class="sub">{{ j.device.customer }} · {{ j.device.customer.phone }}{% if j.has_approved_quote %} · additional repair{% endif %}</div></div>
-        <a class="btn small dark" href="{% url 'job_detail' j.pk %}#decision">Record answer</a></div>
-    {% empty %}<p class="muted">No quotes are waiting for a customer decision.</p>{% endfor %}
-  </section>
-  {% endif %}
-  <section class="card" id="appts" aria-labelledby="appts-title">
-    <div class="card-head">
-      <div><h2 id="appts-title">Appointments · {{ day|date:"l, M j" }}</h2><p class="muted">Schedule, reschedule, or cancel a drop-off.</p></div>
-      <div class="actions">
-        <a class="btn" href="{% url 'appointment_new' %}?date={{ day|date:'Y-m-d' }}">Book appointment</a>
-        <a class="btn" href="{% url 'checkin' %}">Walk-in customer</a>
-      </div>
-    </div>
-    <div class="chips" style="margin-bottom:16px">
-      {% for d in days %}<a class="chip {% if d == day %}on{% endif %}" href="?date={{ d|date:'Y-m-d' }}">{% if forloop.first %}Today, {% endif %}{{ d|date:"D, M j" }}</a>{% endfor %}
-    </div>
-    {% for a in appointments %}
-      <div class="item {% if appointment.pk == a.pk %}sel{% endif %}">
-        <div class="time">{{ a.scheduled_at|time:"g:i A" }}</div>
-        <div class="grow"><strong>{{ a.customer }}</strong><div class="sub">{% if a.repair_type %}{{ a.repair_type }}, {% endif %}{{ a.duration_minutes }} min · {{ a.customer.phone }} · Tech: {{ a.technician.first_name|default:"open" }}</div></div>
-        <a class="btn small" href="{% url 'appointment_edit' a.pk %}">Reschedule</a>
-        <form method="post" action="{% url 'appointment_cancel' a.pk %}" class="inline" onsubmit="return confirm('Cancel this appointment?')">{% csrf_token %}<button class="btn small danger">Cancel</button></form>
-        {% if appointment.pk == a.pk %}<span class="pill approved">Linked to this check-in</span>
-        {% else %}<a class="btn small dark" href="?appointment={{ a.pk }}&date={{ day|date:'Y-m-d' }}">Start check-in</a>{% endif %}
-      </div>
-    {% empty %}
-      <p class="muted">No appointments.</p>
-    {% endfor %}
-  </section>
-
   <section class="card" aria-labelledby="cust">
-    <h2 id="cust">Customer for check-in</h2>
+    <h2 id="cust">Customer</h2>
     {% if customer %}
       <div class="picked" style="margin-top:12px">
         <div><strong>{{ customer }}</strong><br>{{ customer.phone }} · {{ customer.email|default:"no email on file" }}
         {% with customer.devices.all as devs %}{% if devs %}<br><span class="muted">Devices on file: {{ devs|join:", " }}</span>{% endif %}{% endwith %}</div>
         <span class="pill">Selected</span>
       </div>
-      {% if not appointment %}<p><a href="{% url 'checkin' %}">Choose a different customer</a></p>{% endif %}
+      {% if not appointment %}<p><a href="{% url 'checkin' %}?new=1">Choose a different customer</a></p>{% endif %}
     {% else %}
       <form method="get">
         <label for="phone">Search by phone number</label>

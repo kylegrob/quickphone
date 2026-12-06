@@ -223,7 +223,7 @@ class DeviceListTests(Base):
     def test_starter_list_is_loaded_and_offered_at_check_in(self):
         self.assertTrue(m.DeviceModel.objects.filter(brand="Apple", model="iPhone 13").exists())
         self.login(self.desk)
-        self.assertContains(self.client.get(reverse("checkin")), "iPhone 13")
+        self.assertContains(self.client.get(reverse("checkin"), {"new": 1}), "iPhone 13")
 
     def test_listed_device_is_copied_to_the_customer_device(self):
         self.post(device_model_id=self.listed("Galaxy S22").pk)
@@ -599,7 +599,7 @@ class VoidPaymentTests(Base):
         job = self.job("Will not charge")
         s.record_payment(job, self.desk, "5.00", "Cash")
         self.login(self.desk)
-        page = self.client.get(reverse("job_detail", args=[job.pk]))
+        page = self.client.get(reverse("job_detail", args=[job.pk]), {"view": "checkout"})
         self.assertContains(page, 'value="void_payment"')
         r = self.client.post(reverse("job_detail", args=[job.pk]),
                              {"action": "void_payment", "payment_id": job.payments.get().pk, "reason": "Wrong amount"}, follow=True)
@@ -1103,7 +1103,7 @@ class AccessibilityMarkupTests(Base):
 
     def test_quote_total_is_announced(self):
         self.login(self.desk)
-        html = self.client.get(reverse("checkin")).content.decode()
+        html = self.client.get(reverse("checkin"), {"new": 1}).content.decode()  # the check-in screen
         self.assertIn('aria-live="polite"', html)
 
 

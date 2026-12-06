@@ -1,0 +1,17 @@
+{% extends "shop/base.html" %}
+{% block title %}Checkout {{ job.ticket_number }}{% endblock %}
+{% block content %}
+<a class="top-back" href="{% url 'checkin' %}?tab=pickup">&larr; Drop Off / Pickup</a>
+<div class="page-head"><div><h1>Checkout · <span class="mono">{{ job.ticket_number }}</span></h1>
+  <p>{{ job.customer }} · {{ job.device }}</p></div>
+  <div class="actions"><span class="pill {{ job.status|slugify }}" style="font-size:16px">{{ job.status }}</span></div></div>
+<div class="grid pickup-first">
+  <div class="stack">
+    {% include "shop/_job_facts.html" %}
+    {% if quotes %}<section class="card"><h2>Repair</h2>{% include "shop/_quotes.html" %}</section>{% endif %}
+    {% include "shop/_notify_card.html" with back="checkout" %}
+    <p><a href="{% url 'job_detail' job.pk %}">Open full job</a></p>
+  </div>
+  <aside class="stack">{% include "shop/_payment_card.html" %}</aside>
+</div>
+{% endblock %}

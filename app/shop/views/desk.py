@@ -1,4 +1,4 @@
-"""Front Desk screens: appointments, check-in, repair jobs and pickup (Workspace design)."""
+"""Drop Off / Pickup and Repair Jobs screens: appointments, check-in, quote answers, pickup, job list (Workspace design)."""
 from datetime import date, datetime, timedelta
 
 from django.conf import settings
@@ -106,10 +106,49 @@ def _invalid_checkin_fields(post, errors, customer):
     return bad
 
 
-# Check-in (UC-01, DFD 2.0) -----------------------------------------------------
+# Drop Off / Pickup (UC-01, UC-12, UC-13) ---------------------------------------
+# The counter: search, today's drop-offs, quotes waiting on the customer, and pickups.
+# Check-in, the quote answer and checkout each open on their own screen for one customer.
+
+WORKSHOP_STATUSES = [m.CHECKED_IN, m.DIAGNOSING, m.IN_REPAIR, m.AWAITING_PARTS]
+CHECKIN_FORM_KEYS = ("customer", "appointment", "new", "phone")
+
+
+def _desk_hub(request):
+    store = request.store
+    day = _day(request.GET.get("date"))
+    desk = can_open(request, "jobs")
+    here = m.RepairJob.objects.filter(store=store).select_related("device__customer", "assigned_tech")
+    waiting = here.filter(status=m.AWAITING_APPROVAL).order_by("pk") if desk else here.none()
+    pickup = here.filter(status__in=[m.READY, m.UNREPAIRED]).order_by("pk") if desk else here.none()
+    tab = request.GET.get("tab", "drop")
+    if tab not in ("drop", "wait", "pickup") or (tab != "drop" and not desk):
+        tab = "drop"
+    start = timezone.make_aware(datetime.combine(day, datetime.min.time()))
+    appointments = m.Appointment.objects.filter(
+        store=store, scheduled_at__gte=start, scheduled_at__lt=start + timedelta(days=1),
+        appt_status=m.APPT_BOOKED).select_related("customer", "technician", "repair_type")
+    q = request.GET.get("q", "").strip()
+    results = []
+    if q:
+        customers = list(_customers_by_phone(q))
+        ticket = store_jobs(request).filter(
+            Q(ticket_number__iexact=q) | Q(ticket_number__iexact=f"QP-{q}")).select_related("device__customer").first()
+        if ticket and ticket.device.customer not in customers:
+            customers.insert(0, ticket.device.customer)
+        for c in customers:
+            results.append((c, store_jobs(request).filter(device__customer=c).select_related("device").order_by("-pk")[:6]))
+    return render(request, "shop/desk_hub.html", {
+        "tab": tab, "day": day, "days": [timezone.localdate() + timedelta(days=i) for i in range(settings.APPOINTMENT_DAYS_AHEAD)],
+        "appointments": appointments, "waiting": waiting, "pickup": pickup, "desk": desk,
+        "q": q, "results": results, "can_contact": can_see_contact(request.user),
+    })
+
 
 @screen_required("checkin")
 def checkin(request):
+    if request.method != "POST" and not any(k in request.GET for k in CHECKIN_FORM_KEYS):
+        return _desk_hub(request)
     store = request.store
     day = _day(request.GET.get("date"))
     appointment = None
@@ -270,10 +309,8 @@ def appointment_cancel(request, pk):
 def view_counts(request):
     """Counts shown in the Repair Jobs view pills and the status filter (active store)."""
     here = store_jobs(request).filter(store=request.store)
-    by_status = {s: here.filter(status=s).count() for s in m.OPEN_STATUSES}
-    return {"counts": by_status, "open_count": sum(by_status.values()),
-            "answers_count": by_status[m.AWAITING_APPROVAL],
-            "pickup_count": by_status[m.READY] + by_status[m.UNREPAIRED]}
+    by_status = {s: here.filter(status=s).count() for s in WORKSHOP_STATUSES}
+    return {"counts": by_status, "open_count": sum(by_status.values())}
 
 
 @screen_required("workspace")
@@ -294,24 +331,24 @@ def jobs(request):
         qs = qs.filter(store=request.store)
     q = request.GET.get("q", "").strip()
     status = request.GET.get("status", "open")
-    if view == "answers":
-        qs = qs.filter(status=m.AWAITING_APPROVAL)
-    elif view == "pickup":
-        qs = qs.filter(status__in=[m.READY, m.UNREPAIRED])
-    elif view == "all":
+    # Customer steps live on Drop Off / Pickup now.
+    if view in ("answers", "pickup"):
+        return redirect(f"{reverse('checkin')}?tab={'wait' if view == 'answers' else 'pickup'}")
+    if view == "all":
         if status in m.JOB_STATUSES:
             qs = qs.filter(status=status)
     elif status in m.JOB_STATUSES:
         qs = qs.filter(status=status)
     else:
-        qs = qs.exclude(status=m.CLOSED)
+        qs = qs.filter(status__in=WORKSHOP_STATUSES)
     if q:
         digits = "".join(c for c in q if c.isdigit())
         match = Q(ticket_number__iexact=q) | Q(ticket_number__iexact=f"QP-{q}")
         if len(digits) >= 4:
             match |= Q(device__customer__in=_customers_by_phone(q).values("pk"))
         qs = qs.filter(match)
-    ctx = {"jobs": qs, "q": q, "status": status, "statuses": m.JOB_STATUSES, "view": view, **view_counts(request),
+    ctx = {"jobs": qs, "q": q, "status": status, "statuses": WORKSHOP_STATUSES, "all_statuses": m.JOB_STATUSES,
+           "view": view, **view_counts(request),
            "can_repair": can_open(request, "bench"), "can_open_all_jobs": True,
            "can_checkin": can_open(request, "checkin")}
     if ctx["can_repair"]:
@@ -353,9 +390,23 @@ def job_detail(request, pk):
         elif action == "assign" and user.role in (m.OWNER, m.MANAGER):
             tech = services.repairers(job.store).filter(pk=to_int(request.POST.get("technician_id"))).first()
             attempt(request, services.assign, job, tech, user, success="Technician updated.")
+        mode = request.GET.get("view")
+        if mode in ("answer", "checkout"):
+            job.refresh_from_db()
+            if mode == "answer" and job.status != m.AWAITING_APPROVAL:
+                return redirect(f"{reverse('checkin')}?tab=wait")
+            if mode == "checkout" and job.status == m.CLOSED:
+                return redirect(f"{reverse('checkin')}?tab=pickup")
+            return redirect(f"{reverse('job_detail', args=[job.pk])}?view={mode}")
         return redirect("job_detail", job.pk)
     quote = job.current_quote
-    return render(request, "shop/job_detail.html", {
+    mode = request.GET.get("view")
+    template = "shop/job_detail.html"
+    if mode == "answer" and job.status == m.AWAITING_APPROVAL:
+        template = "shop/job_answer.html"
+    elif mode == "checkout" and job.status in (m.READY, m.UNREPAIRED):
+        template = "shop/job_checkout.html"
+    return render(request, template, {
         "job": job, "quote": quote, "quotes": job.quotes.order_by("quote_id").prefetch_related("lines__part"), "steps": _steps(job),
         "passcode": viewed_passcode(request.user, job),
         "can_email": request.user.role in EMAIL_ROLES, "can_contact": can_see_contact(request.user), "technicians": services.repairers(job.store),
@@ -376,6 +427,8 @@ def job_notify(request, pk):
     if request.method == "POST":
         attempt(request, services.send_pickup_notification, job, request.user,
                 success="Pickup notification sent.")
+    if request.POST.get("back") == "checkout" and request.user.role != m.TECHNICIAN:
+        return redirect(f"{reverse('job_detail', args=[job.pk])}?view=checkout")
     to_bench = request.user.role == m.TECHNICIAN or (
         request.POST.get("back") in ("bench", "work") and services.can_repair_at(request.user, job.store))
     if to_bench:
