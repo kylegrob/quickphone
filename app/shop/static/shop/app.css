@@ -331,3 +331,5 @@ label:has(+ input[required], + select[required], + textarea[required])::after, .
 .view-tabs .chip { min-height: 44px; padding: 8px 18px; }
 @media (max-width: 1100px) { .view-row.job-open { display: none; } }
 @media (max-width: 640px) { .view-tabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; } .view-tabs .chip { flex: none; } }
+.jobs-head { min-height: 48px; }
+@media (min-width: 1101px) { .grid-left > .stack > .back-link + * { margin-top: 0; } }

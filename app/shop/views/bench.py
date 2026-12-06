@@ -94,8 +94,7 @@ def bench(request, pk=None):
 
     ctx = {"mine": mine, "open_jobs": open_jobs, "job": job, "picked": bool(pk),
            "queue_view": queue_view, "can_open_all_jobs": can_open(request, "jobs"), "can_repair": True,
-           "can_checkin": can_open(request, "checkin"),
-           **(view_counts(request) if can_open(request, "jobs") else {}),
+                      **(view_counts(request) if can_open(request, "jobs") else {}),
            "mine_count": _visible(user, store).filter(assigned_tech=user).exclude(status=m.CLOSED).count(),
            "claim_count": _visible(user, store).filter(assigned_tech__isnull=True).count()}
     if job:
