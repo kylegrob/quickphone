@@ -161,14 +161,18 @@ def _desk_hub(request):
     here = m.RepairJob.objects.filter(store=store).select_related("device__customer", "assigned_tech")
     waiting = here.filter(status=m.AWAITING_APPROVAL).order_by("pk") if desk else here.none()
     pickup = here.filter(status__in=[m.READY, m.UNREPAIRED]).order_by("pk") if desk else here.none()
-    # Pickup is the default for the desk; a date (from an appointment change) or a technician opens Drop-offs.
-    tab = request.GET.get("tab") or ("drop" if "date" in request.GET or not desk else "pickup")
+    start = timezone.make_aware(datetime.combine(day, datetime.min.time()))
+    appointments = list(m.Appointment.objects.filter(
+        store=store, scheduled_at__gte=start, scheduled_at__lt=start + timedelta(days=1),
+        appt_status=m.APPT_BOOKED).select_related("customer", "technician", "repair_type"))
+    waiting, pickup = list(waiting), list(pickup)
+    # Open on the busiest queue (ties: pickup, waiting, drop-offs). A date (appointment change) or a technician opens Drop-offs.
+    tab = request.GET.get("tab")
+    if not tab:
+        busiest = max([("pickup", len(pickup)), ("wait", len(waiting)), ("drop", len(appointments))], key=lambda t: t[1])[0]
+        tab = "drop" if "date" in request.GET or not desk else busiest
     if tab not in ("drop", "wait", "pickup") or (tab != "drop" and not desk):
         tab = "drop"
-    start = timezone.make_aware(datetime.combine(day, datetime.min.time()))
-    appointments = m.Appointment.objects.filter(
-        store=store, scheduled_at__gte=start, scheduled_at__lt=start + timedelta(days=1),
-        appt_status=m.APPT_BOOKED).select_related("customer", "technician", "repair_type")
     q = request.GET.get("q", "").strip()
     results, new_customers = [], []
     if q:

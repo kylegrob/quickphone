@@ -16,10 +16,10 @@
   <nav class="tabs" aria-label="Queues">
     {% if q %}<a href="?q={{ q|urlencode }}" class="on" aria-current="page"><span class="long">Results</span><span class="short">Found</span> <span class="badge">{{ result_count }}</span></a>{% endif %}
     {% if desk %}
-    <a href="?tab=pickup" class="{% if tab == 'pickup' %}on{% endif %}"{% if tab == 'pickup' %} aria-current="page"{% endif %}><span class="long">Ready for pickup</span><span class="short">Pickup</span> <span class="badge">{{ pickup|length }}</span></a>
-    <a href="?tab=wait" class="{% if tab == 'wait' %}on{% endif %}"{% if tab == 'wait' %} aria-current="page"{% endif %}><span class="long">Waiting on customer</span><span class="short">Waiting</span> <span class="badge">{{ waiting|length }}</span></a>
+    <a href="?tab=pickup" class="{% if tab == 'pickup' %}on{% endif %}{% if not pickup %} empty{% endif %}"{% if tab == 'pickup' %} aria-current="page"{% endif %}><span class="long">Ready for pickup</span><span class="short">Pickup</span> <span class="badge">{{ pickup|length }}</span></a>
+    <a href="?tab=wait" class="{% if tab == 'wait' %}on{% endif %}{% if not waiting %} empty{% endif %}"{% if tab == 'wait' %} aria-current="page"{% endif %}><span class="long">Waiting on customer</span><span class="short">Waiting</span> <span class="badge">{{ waiting|length }}</span></a>
     {% endif %}
-    <a href="?tab=drop&date={{ day|date:'Y-m-d' }}" class="{% if tab == 'drop' %}on{% endif %}"{% if tab == 'drop' %} aria-current="page"{% endif %}>Drop-offs <span class="badge">{{ appointments|length }}</span></a>
+    <a href="?tab=drop&date={{ day|date:'Y-m-d' }}" class="{% if tab == 'drop' %}on{% endif %}{% if not appointments %} empty{% endif %}"{% if tab == 'drop' %} aria-current="page"{% endif %}>Drop-offs <span class="badge">{{ appointments|length }}</span></a>
   </nav>
 
   {% if tab == "search" %}

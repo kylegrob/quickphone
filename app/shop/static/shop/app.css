@@ -406,3 +406,4 @@ html { background: var(--bg); }
 @media (max-width: 700px) { .tabs a { flex: 1 0 auto; } }
 @media (max-width: 460px) { .tabs { margin-left: -16px; margin-right: -16px; padding: 0 2px; gap: 0; } .tabs a { padding: 12px 7px; gap: 5px; font-size: 14px; } }
 @media (max-width: 400px) { .tabs a { padding: 12px 5px; gap: 4px; font-size: 13px; } .tabs .badge { padding: 1px 6px; } }
+.tabs a.empty:not(.on) { color: #9ca3af; } .tabs a.empty:not(.on) .badge { background: #f3f4f6; color: #9ca3af; }

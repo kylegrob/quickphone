@@ -540,6 +540,18 @@ class SearchTests(Base):
         self.assertNotContains(self.client.get(reverse("jobs"), {"view": "all", "status": "all", "q": "nobody"}), ticket)
 
 
+class HubDefaultTabTests(Base):
+    """2026-12-06: Drop Off / Pickup opens on the busiest queue; ties go pickup, waiting, drop-offs."""
+
+    def test_opens_on_busiest_queue_and_url_tab_wins(self):
+        self.login(self.desk)
+        r = self.client.get(reverse("checkin"))
+        counts = {"pickup": len(r.context["pickup"]), "wait": len(r.context["waiting"]), "drop": len(r.context["appointments"])}
+        best = max(counts.values())
+        self.assertEqual(r.context["tab"], next(t for t in ("pickup", "wait", "drop") if counts[t] == best))
+        self.assertEqual(self.client.get(reverse("checkin"), {"tab": "wait"}).context["tab"], "wait")
+
+
 class POApprovalEmailTests(Base):
     """2026-11-20: submitting an order emails the people who can approve it."""
 
