@@ -1,12 +1,12 @@
 {% extends "shop/base.html" %}
 {% block title %}{{ job.ticket_number }}{% endblock %}
 {% block content %}
+<a class="top-back" href="{% url 'jobs' %}?view=open">&larr; Repair Jobs</a>
 <div class="page-head">
   <div><h1><span class="mono">{{ job.ticket_number }}</span> · {{ job.device }}</h1>
   <p>{{ job.store.store_name }} · checked in {{ job.check_in_at|date:"M j, g:i A" }}</p></div>
   <div class="actions"><span class="pill {{ job.status|slugify }}" style="font-size:16px">{{ job.status }}</span>
   {% if job.status == "Ready for Pickup" %}<a class="btn primary" href="#payment">Take payment</a>{% elif job.status == "Returned Unrepaired" %}<a class="btn primary" href="#payment">Release device</a>{% elif can_repair_job and job.status != "Closed" %}<a class="btn" href="{% url 'job_detail' job.pk %}?view=work">Open in My Work</a>{% endif %}
-  <a class="btn" href="{% url 'jobs' %}?view=open">Back to Repair Jobs</a>
   <a class="btn" href="{% url 'job_ticket' job.pk %}?print=1">Reprint ticket and tag</a></div>
 </div>
 

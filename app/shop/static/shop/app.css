@@ -333,3 +333,10 @@ label:has(+ input[required], + select[required], + textarea[required])::after, .
 @media (max-width: 640px) { .view-tabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; } .view-tabs .chip { flex: none; } }
 .jobs-head { min-height: 48px; }
 @media (min-width: 1101px) { .grid-left > .stack > .back-link + * { margin-top: 0; } }
+
+/* Inline field errors. */
+.field-error { color: var(--bad); font-size: 14px; font-weight: 600; margin: 6px 0 0; }
+.field-error::before { content: "! "; content: "! " / ""; }
+.card > .msgs:first-child { margin-bottom: 16px; }
+.top-back { display: inline-flex; align-items: center; min-height: 32px; margin: -8px 0 6px; font-size: 15px; font-weight: 600; text-decoration: none; }
+.top-back:hover { text-decoration: underline; }
