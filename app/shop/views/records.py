@@ -22,8 +22,7 @@ HOME = {m.OWNER: "dashboard", m.MANAGER: "inventory", m.TECHNICIAN: "workspace",
 def home(request):
     """The role's usual first screen, or the first one the Owner has left open to it."""
     urls = {key: url for key, _, url in NAV}
-    first = [k for k, url in urls.items() if url == HOME[request.user.role]]
-    for key in first + list(urls):
+    for key in [HOME[request.user.role], *urls]:
         if can_open(request, key):
             return redirect(urls[key])
     raise PermissionDenied("No screens are open to your role. Ask the Owner.")
@@ -249,6 +248,21 @@ def access(request):
             messages.success(request, "Every screen is back to its default access.")
             return redirect("access")
         with transaction.atomic():
+            for screen, (_, defaults) in SCREENS.items():
+                if screen in ("jobs", "bench"):  # one Repair Jobs row, saved below
+                    continue
+                for role in m.ROLES:
+                    want = request.POST.get(f"{screen}|{role}") == "on"
+                    previous = m.ScreenAccess.objects.filter(role=role, screen=screen).first()
+                    before = previous.allowed if previous else role in defaults
+                    if before != want:
+                        record("screen_access_changed", request.user, role=role, screen=screen,
+                               before=before, allowed=want)
+                    if want == (role in defaults):
+                        m.ScreenAccess.objects.filter(role=role, screen=screen).delete()
+                    else:
+                        m.ScreenAccess.objects.update_or_create(
+                            role=role, screen=screen, defaults={"allowed": want, "updated_by": request.user})
             for role in m.ROLES:
                 want = request.POST.get(f"workspace|{role}") == "on"
                 overrides = {a.screen: a for a in m.ScreenAccess.objects.filter(

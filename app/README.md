@@ -23,7 +23,7 @@ For the 20-minute training presentation, sign in once as **manager1@quickphone.t
 
 ## Tests
 
-`$env:QP_DB_ENGINE='sqlite'; .venv\Scripts\python app\manage.py test shop` runs 182 regression tests; the November 20 local preview run passed all 182 (see planning/verification/current-regression.txt). Cases trace to the catalogue's acceptance checks. They include the security cases (a Technician approving an order, a Front Desk user opening inventory, an unpaid release, stock below zero, a Manager creating an Owner account, sign-in lockout, weak passwords, other-store records by ID, CSRF, settings that refuse to start without keys) and the live-deployment checks (the `setup_live` command, the shared lockout cache, and the live settings and migration).
+`$env:QP_DB_ENGINE='sqlite'; .venv\Scripts\python app\manage.py test shop` runs 96 tests: the regression tests in `shop/tests.py` and the feature tests in `shop/test_features.py`. Cases trace to the catalogue's acceptance checks. They include the security cases (a Technician approving an order, a Front Desk user opening inventory, an unpaid release, stock below zero, a Manager creating an Owner account, sign-in lockout, weak passwords, other-store records by ID, CSRF, settings that refuse to start without keys) and the live-deployment checks (the `setup_live` command, the shared lockout cache, and the live settings and migration).
 
 ## Printer setup (each front desk)
 
