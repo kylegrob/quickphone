@@ -84,10 +84,11 @@
     {% for p in job.payments.all %}
     <div class="small"><p>{{ p.paid_at|date:"M j, g:i A" }}: ${{ p.amount }} {{ p.method }} <span class="pill">{{ p.payment_status }}</span></p>
     {% if p.payment_status == "Paid" %}
-    <form method="post" class="inline-form">{% csrf_token %}<input type="hidden" name="action" value="void_payment"><input type="hidden" name="payment_id" value="{{ p.pk }}">
-      <label for="void-reason-{{ p.pk }}">Reason for voiding</label><input id="void-reason-{{ p.pk }}" name="reason" maxlength="200" required>
-      <button class="btn small danger">Void payment</button>
-    </form>
+    <details class="void"><summary class="small">Void this payment</summary>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="void_payment"><input type="hidden" name="payment_id" value="{{ p.pk }}">
+      <label for="void-reason-{{ p.pk }}">Reason for voiding</label><input type="text" id="void-reason-{{ p.pk }}" name="reason" maxlength="200" required>
+      <p><button class="btn small danger">Void payment</button></p>
+    </form></details>
     {% else %}<p class="muted">Voided {{ p.voided_at|date:"M j, g:i A" }} by {{ p.voided_by }}: {{ p.void_reason }}</p>{% endif %}</div>
     {% endfor %}
     {% if job.status == "Ready for Pickup" and due > 0 or job.status == "Returned Unrepaired" %}

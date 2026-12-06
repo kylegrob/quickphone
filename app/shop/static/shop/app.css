@@ -341,3 +341,9 @@ label:has(+ input[required], + select[required], + textarea[required])::after, .
 .top-back { display: inline-flex; align-items: center; min-height: 32px; margin: -8px 0 6px; font-size: 15px; font-weight: 600; text-decoration: none; }
 .top-back:hover { text-decoration: underline; }
 .decision .inline { flex: 1 1 160px; } .decision .btn { width: 100%; }
+details.void { margin: -6px 0 8px; }
+details.void > summary { min-height: 44px; color: var(--muted); font-weight: 600; list-style: none; }
+details.void > summary::-webkit-details-marker { display: none; }
+details.void > summary::after { content: "\25BE"; margin-left: 6px; }
+details.void[open] > summary::after { content: "\25B4"; }
+details.void label { margin-top: 4px; }

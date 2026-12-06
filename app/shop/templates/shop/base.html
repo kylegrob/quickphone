@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Quick Phone{% endblock %} · Quick Phone</title>
-<link rel="stylesheet" href="{% static 'shop/app.css' %}?v=8">
+<link rel="stylesheet" href="{% static 'shop/app.css' %}?v=9">
 <script>document.documentElement.classList.add('js');</script>
 </head>
 <body{% block body_class %}{% endblock %}>
@@ -106,6 +106,11 @@
   var kept = null;
   try { kept = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY); } catch (e) {}
   if (kept && kept.path === location.pathname && Date.now() - kept.t < 15000) {
+    // Float the message first: it leaves the page flow, so measure after it is out of the way.
+    if (box && !hasError) {
+      box.classList.add('toast');
+      setTimeout(function () { box.classList.add('gone'); }, 5000);
+    }
     var y = kept.y, a = kept.a, el = a && ((a.id && document.getElementById(a.id)) || (a.i >= 0 && cards()[a.i])) || null;
     if (el) {
       var top = el.getBoundingClientRect().top + window.scrollY;
@@ -118,10 +123,6 @@
     window.scrollTo(0, y);
     // A #fragment kept through the redirect would scroll again on load; hold the kept spot.
     if (location.hash) window.addEventListener('load', function () { window.scrollTo(0, y); });
-    if (box && !hasError) {
-      box.classList.add('toast');
-      setTimeout(function () { box.classList.add('gone'); }, 5000);
-    }
   }
 
   // Errors sit next to the field they belong to, never only at the top of the page.
