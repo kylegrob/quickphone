@@ -25,7 +25,7 @@ ALLOW_SELF_APPROVAL_OF_PO = True
 # the matrix existed. Business rules (who approves an order, who sees a passcode or contact details,
 # own-job work, the Owner role) stay in code and do not change with screen access.
 SCREENS = {
-    "dashboard": ("Dashboard", (OWNER,)),
+    "dashboard": ("Store Overview: open repairs, low stock, orders to approve", (OWNER,)),
     "checkin": ("Front Desk: appointments, check-in and quote decisions", CHECKIN_ROLES),
     "jobs": ("Repair jobs: customer approval, payment, release", DESK_ROLES),
     "bench": ("My repair jobs: diagnosis, quotes, repair work", BENCH_ROLES),
@@ -122,7 +122,7 @@ class ActiveStoreMiddleware:
 
 # screen key, label, URL name
 NAV = [
-    ("dashboard", "Dashboard", "dashboard"),
+    ("dashboard", "Store Overview", "dashboard"),
     ("checkin", "Front Desk", "checkin"),
     ("workspace", "Repair Jobs", "jobs"),
     ("inventory", "Inventory", "inventory"),

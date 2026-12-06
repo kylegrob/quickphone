@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}Quick Phone{% endblock %} · Quick Phone</title>
-<link rel="stylesheet" href="{% static 'shop/app.css' %}?v=5">
+<link rel="stylesheet" href="{% static 'shop/app.css' %}?v=6">
 <script>document.documentElement.classList.add('js');</script>
 </head>
 <body{% block body_class %}{% endblock %}>
@@ -67,7 +67,63 @@
   });
   // Errors: move focus to the message so keyboard and screen reader users meet it first.
   var box = document.getElementById('page-messages');
-  if (box && box.querySelector('.error')) { box.focus(); }
+  var hasError = !!(box && box.querySelector('.error'));
+  if (hasError) { box.focus(); }
+
+  // Sticky header: on wide screens the brand row scrolls away and the menu row stays pinned.
+  // --sticky-h is the pinned height, so in-page links and side panels clear it.
+  var head = document.querySelector('.top'), root = document.documentElement;
+  function measure() {
+    if (!head) return;
+    var nav = head.querySelector('.nav'), folded = btn && getComputedStyle(btn).display !== 'none';
+    var hide = !folded && nav ? Math.max(0, nav.offsetTop - 6) : 0;
+    root.style.setProperty('--top-hide', -hide + 'px');
+    root.style.setProperty('--sticky-h', (folded ? btn.offsetTop + btn.offsetHeight + 8 : head.offsetHeight - hide) + 'px');
+  }
+  measure();
+  window.addEventListener('resize', measure);
+
+  // Search, filters and saving a step reload the same page: keep the reader where they were
+  // instead of jumping to the top. Anchored to the card they used, so a card that changes size still lines up.
+  var KEY = 'qp-keep';
+  function cards() { return Array.prototype.slice.call(document.querySelectorAll('.card')); }
+  function remember(el) {
+    var a = el && el.closest && el.closest('.card[id], section[id], .card');
+    var anchor = a ? { id: a.id || '', i: cards().indexOf(a), off: a.getBoundingClientRect().top } : null;
+    try { sessionStorage.setItem(KEY, JSON.stringify({ path: location.pathname, y: window.scrollY, a: anchor, t: Date.now() })); } catch (e) {}
+  }
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (f.target && f.target !== '_self') return;
+    remember(e.submitter || f);
+  });
+  document.addEventListener('click', function (e) {
+    var a = e.target.closest && e.target.closest('a[href]');
+    if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    if (a.target || a.hasAttribute('download') || a.closest('.top')) return;
+    var u = new URL(a.href, location.href);
+    if (u.origin === location.origin && u.pathname === location.pathname && !u.hash) remember(a);
+  });
+  var kept = null;
+  try { kept = JSON.parse(sessionStorage.getItem(KEY) || 'null'); sessionStorage.removeItem(KEY); } catch (e) {}
+  if (kept && kept.path === location.pathname && Date.now() - kept.t < 15000 && !hasError) {
+    var y = kept.y, a = kept.a, el = a && ((a.id && document.getElementById(a.id)) || (a.i >= 0 && cards()[a.i])) || null;
+    if (el) {
+      var top = el.getBoundingClientRect().top + window.scrollY;
+      var pinned = parseFloat(getComputedStyle(root).getPropertyValue('--sticky-h')) || 0;
+      y = top - a.off;
+      // The spot they were at is gone (the card got shorter): show the card's top instead.
+      if (y > top + el.offsetHeight - 160) y = top - pinned - 12;
+    }
+    y = Math.max(0, y);
+    window.scrollTo(0, y);
+    // A #fragment kept through the redirect would scroll again on load; hold the kept spot.
+    if (location.hash) window.addEventListener('load', function () { window.scrollTo(0, y); });
+    if (box) {
+      box.classList.add('toast');
+      setTimeout(function () { box.classList.add('gone'); }, 5000);
+    }
+  }
 })();
 </script>
 {% block scripts %}{% endblock %}

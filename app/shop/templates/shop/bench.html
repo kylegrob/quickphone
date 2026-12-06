@@ -2,14 +2,14 @@
 {% block title %}Repair Jobs{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1>Repair Jobs</h1><p>Choose your queue, then open a job to work on it.</p></div>
+  <div><h1>Repair Jobs</h1></div>
 </div>
 
 <div class="grid-left{% if picked and job %} job-open{% endif %}">
 <nav aria-label="My jobs" class="joblist">
   <div class="chips" style="margin-bottom:14px">
-    <a class="chip {% if queue_view == 'my' %}on{% endif %}" href="{% url 'jobs' %}?view=my">My work <span class="muted">{{ mine_count }}</span></a>
-    <a class="chip {% if queue_view == 'claim' %}on{% endif %}" href="{% url 'jobs' %}?view=claim">Open to claim <span class="muted">{{ claim_count }}</span></a>
+    <a class="chip {% if queue_view == 'my' %}on{% endif %}" href="{% url 'jobs' %}?view=my">My work <span class="count">{{ mine_count }}</span></a>
+    <a class="chip {% if queue_view == 'claim' %}on{% endif %}" href="{% url 'jobs' %}?view=claim">Open to claim <span class="count">{{ claim_count }}</span></a>
     {% if can_open_all_jobs %}<a class="chip" href="{% url 'jobs' %}?view=open">All open jobs</a>{% endif %}
   </div>
   {% if queue_view == "my" %}{% for j in mine %}
@@ -28,7 +28,7 @@
 <div class="stack">
 {% if job and picked %}<a class="back-link" href="{% url 'jobs' %}?view={{ queue_view }}">&larr; Back to {{ queue_view|default:'my'|title }} queue</a>{% endif %}
 {% if job %}
-  <section class="card">
+  <section class="card" id="job-summary">
     <div class="card-head"><div><h2 style="font-size:28px"><span class="mono">{{ job.ticket_number }}</span> · {{ job.device }}</h2>
       <p>Checked in {{ job.check_in_at|date:"M j, g:i A" }}</p></div>
       <span class="pill {{ job.status|slugify }}">{{ job.status }}</span></div>
@@ -49,7 +49,7 @@
 
   {% if job.assigned_tech_id and job.status != "Checked In" or quotes %}
   {# One work card: the quote and the repair it pays for. Its body follows the job's status. #}
-  <section class="card work">
+  <section class="card work" id="work">
   {% if job.status == "Diagnosing" %}
     <form method="post" id="quote-form">{% csrf_token %}
       <h2>{% if has_approved %}Diagnosis{% else %}Diagnosis and quote{% endif %}</h2>
@@ -66,7 +66,7 @@
         <h3>Parts for the quote</h3>
         {% include "shop/_quote_picker.html" with form_id="quote-form" model_filter=parts_model show_all_parts=True %}
       {% endif %}
-      <div class="actions split">
+      <div class="actions split action-bar">
         {% if has_approved %}<button class="btn primary" name="action" value="confirm" formnovalidate>Start the approved repair</button>
         {% else %}<button class="btn primary" name="action" value="quote">Send quote for approval</button>{% endif %}
         <button class="btn danger" name="action" value="unrepairable" formnovalidate onclick="return confirm('Mark as not repairable? The diagnosis box is used as the reason. No fee is charged.')">Cannot be repaired</button>
@@ -86,7 +86,7 @@
       </table></div>
       <label for="rn">Repair notes</label>
       <textarea id="rn" name="repair_notes" maxlength="2000" placeholder="What was done and tested">{% if kept %}{{ kept.repair_notes }}{% else %}{{ job.repair_notes|default:"" }}{% endif %}</textarea>
-      <div class="actions split"><button class="btn primary" name="action" value="complete">Mark ready for pickup</button></div>
+      <div class="actions split action-bar"><button class="btn primary" name="action" value="complete">Mark ready for pickup</button></div>
     </form>
     <details class="more"{% if kept.action == "add_work" %} open{% endif %}><summary>Add parts or work</summary>
       <form method="post" id="quote-form">{% csrf_token %}

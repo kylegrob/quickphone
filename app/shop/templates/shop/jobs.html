@@ -41,7 +41,7 @@
       <td>{{ j.device }}<div class="part-sub">{{ j.reported_issue|truncatechars:60 }}</div></td>
       <td>{{ j.assigned_tech.first_name|default:"Open" }}</td>
       <td>{{ j.check_in_at|date:"M j, g:i A" }}</td>
-      <td><span class="pill {{ j.status|slugify }}">{{ j.status }}</span>{% if can_repair and j.status != 'Closed' %}{% if j.assigned_tech_id == user.pk or not j.assigned_tech_id and j.status == 'Checked In' %}<div><a class="small" href="{% url 'job_detail' j.pk %}?view=work">Open work</a></div>{% endif %}{% endif %}</td></tr>
+      <td><div class="status-cell"><span class="pill {{ j.status|slugify }}">{{ j.status }}</span>{% if j.status == 'Ready for Pickup' %}<a class="small" href="{% url 'job_detail' j.pk %}#payment">Take payment</a>{% elif j.status == 'Returned Unrepaired' %}<a class="small" href="{% url 'job_detail' j.pk %}#payment">Release device</a>{% elif can_repair and j.status != 'Closed' %}{% if j.assigned_tech_id == user.pk or not j.assigned_tech_id and j.status == 'Checked In' %}<a class="small" href="{% url 'job_detail' j.pk %}?view=work">Open work</a>{% endif %}{% endif %}</div></td></tr>
   {% empty %}<tr><td colspan="6" class="muted">No jobs match.</td></tr>{% endfor %}
   </tbody>
 </table>

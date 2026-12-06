@@ -2,21 +2,21 @@
 {% block title %}{{ job.ticket_number }}{% endblock %}
 {% block content %}
 <div class="page-head">
-  <div><h1><span class="mono">{{ job.ticket_number }}</span> Â· {{ job.device }}</h1>
-  <p>{{ job.store.store_name }} Â· checked in {{ job.check_in_at|date:"M j, g:i A" }}</p></div>
+  <div><h1><span class="mono">{{ job.ticket_number }}</span> · {{ job.device }}</h1>
+  <p>{{ job.store.store_name }} · checked in {{ job.check_in_at|date:"M j, g:i A" }}</p></div>
   <div class="actions"><span class="pill {{ job.status|slugify }}" style="font-size:16px">{{ job.status }}</span>
-  {% if can_repair_job %}<a class="btn" href="{% url 'job_detail' job.pk %}?view=work">Open in My Work</a>{% endif %}
+  {% if job.status == "Ready for Pickup" %}<a class="btn primary" href="#payment">Take payment</a>{% elif job.status == "Returned Unrepaired" %}<a class="btn primary" href="#payment">Release device</a>{% elif can_repair_job and job.status != "Closed" %}<a class="btn" href="{% url 'job_detail' job.pk %}?view=work">Open in My Work</a>{% endif %}
   <a class="btn" href="{% url 'jobs' %}?view=open">Back to Repair Jobs</a>
   <a class="btn" href="{% url 'job_ticket' job.pk %}?print=1">Reprint ticket and tag</a></div>
 </div>
 
-<div class="grid">
+<div class="grid{% if job.status == "Ready for Pickup" or job.status == "Returned Unrepaired" %} pickup-first{% endif %}">
 <div class="stack">
   <section class="card">
     {% include "shop/_steps.html" %}
     <dl class="kv">
-      <dt>Customer</dt><dd><strong>{{ job.customer }}</strong>{% if can_contact %} Â· {{ job.customer.phone }} Â· {{ job.customer.email|default:"no email on file" }}{% endif %}</dd>
-      <dt>Device</dt><dd>{{ job.device.device_type|default:"" }} {{ job.device }}{% if job.device.serial_or_imei %} Â· <span class="mono">{{ job.device.serial_or_imei }}</span>{% endif %}</dd>
+      <dt>Customer</dt><dd><strong>{{ job.customer }}</strong>{% if can_contact %} · {{ job.customer.phone }} · {{ job.customer.email|default:"no email on file" }}{% endif %}</dd>
+      <dt>Device</dt><dd>{{ job.device.device_type|default:"" }} {{ job.device }}{% if job.device.serial_or_imei %} · <span class="mono">{{ job.device.serial_or_imei }}</span>{% endif %}</dd>
       <dt>Reported problem</dt><dd>{{ job.reported_issue }}</dd>
       <dt>Condition</dt><dd>{{ job.intake_condition|default:"Not recorded" }}</dd>
       <dt>Passcode</dt><dd>{% if not job.device_passcode %}None given{% elif passcode %}<span class="mono">{{ passcode }}</span>{% else %}On file (assigned technician, Managers and Owner only){% endif %}</dd>
@@ -60,8 +60,8 @@
   {% endif %}
 
   {% if job.status == "Ready for Pickup" or job.status == "Returned Unrepaired" %}
-  <section class="card summary">
-    <h2>Payment and release</h2>
+  <section class="card summary" id="payment" aria-labelledby="payment-h">
+    <h2 id="payment-h">Payment and release</h2>
     <dl class="kv" style="margin:12px 0">
       {% if job.status == "Ready for Pickup" %}<dt>Repair total</dt><dd>${{ job.final_cost|floatformat:2 }}</dd>{% else %}<dt>Repair total</dt><dd>Not repaired</dd>{% endif %}
       <dt>Paid</dt><dd>${{ job.amount_paid|floatformat:2 }}</dd>
@@ -78,9 +78,9 @@
     {% endfor %}
     {% if job.status == "Ready for Pickup" and due > 0 or job.status == "Returned Unrepaired" %}
     <form method="post">{% csrf_token %}<input type="hidden" name="action" value="payment">
-      <h3>{% if job.status == "Returned Unrepaired" %}Fee (optional){% else %}Record payment{% endif %}</h3>
+      <h3>{% if job.status == "Returned Unrepaired" %}Fee{% else %}Record payment{% endif %}</h3>
       <div class="row">
-        <div><label for="amount">Amount ($)</label><input type="number" id="amount" name="amount" step="0.01" min="0.01" value="{% if job.status == 'Ready for Pickup' %}{{ due|floatformat:2 }}{% endif %}"></div>
+        <div><label for="amount">Amount ($)</label><input type="number" id="amount" name="amount" step="0.01" min="0.01" required value="{% if job.status == 'Ready for Pickup' %}{{ due|floatformat:2 }}{% endif %}"></div>
         <div><label for="method">Method</label><select id="method" name="method"><option>Card</option><option>Cash</option></select></div>
       </div>
       <p><button class="btn block">Record payment</button></p>
@@ -103,7 +103,7 @@
   {% endif %}
 
   {% if job.status == "Closed" %}
-  <section class="card"><h2>Released</h2><p>{{ job.picked_up_at|date:"M j, g:i A" }} Â· photo ID checked Â· receipt signed Â· paid ${{ job.amount_paid|floatformat:2 }}</p><p><a class="btn block" href="{% url 'job_receipt' job.pk %}?print=1">Reprint receipt</a></p></section>
+  <section class="card"><h2>Released</h2><p>{{ job.picked_up_at|date:"M j, g:i A" }} · photo ID checked · receipt signed · paid ${{ job.amount_paid|floatformat:2 }}</p><p><a class="btn block" href="{% url 'job_receipt' job.pk %}?print=1">Reprint receipt</a></p></section>
   {% endif %}
 </aside>
 </div>

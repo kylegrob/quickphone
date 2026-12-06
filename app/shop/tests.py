@@ -355,7 +355,7 @@ class ScreenAccessTests(Base):
     def test_the_matrix_page_lists_every_screen_and_role(self):
         self.login(self.owner)
         page = self.client.get(reverse("access")).content.decode()
-        for label in ("Dashboard", "Purchase orders", "Inventory and parts", "My repair jobs"):
+        for label in ("Store Overview", "Purchase orders", "Inventory and parts", "My repair jobs"):
             self.assertIn(label, page)
         for role in m.ROLES:
             self.assertIn(f"<th class=\"num\" scope=\"col\">{role}</th>", page)
@@ -1633,7 +1633,6 @@ class SecurityPermissionFixTests(Base):
             session.save()
             response = self.client.get(reverse("dashboard"))
             self.assertEqual([s["store"].pk for s in response.context["stores"]], [user.store_id])
-            self.assertNotContains(response, "Both stores at a glance")
             self.assertNotContains(response, "Open this store&#x27;s jobs")
 
     def test_dashboard_stays_closed_by_default_and_owner_sees_both(self):

@@ -283,3 +283,45 @@ dl.kv dd { overflow-wrap: anywhere; min-width: 0; }
   body.print-slip dl.kv { grid-template-columns: minmax(0, 1fr) auto; gap: 1mm 3mm; }
   body.print-slip dl.kv dd { margin: 0; text-align: right; white-space: nowrap; }
 }
+
+/* ---- Sticky header, in-place updates, required fields (Dec 6, 2026) ----
+   Desktop: the brand row scrolls away and the menu row stays pinned (--top-hide is measured in base.html).
+   Below 1100px the single brand and Menu row stays pinned and the open menu scrolls inside itself. */
+.top { position: sticky; top: var(--top-hide, -58px); z-index: 50; box-shadow: 0 1px 0 rgba(15, 29, 51, .25); }
+html { scroll-padding-top: calc(var(--sticky-h, 64px) + 12px); }
+@media (min-width: 1101px) { .sticky-side { top: calc(var(--sticky-h, 64px) + 16px); max-height: calc(100vh - var(--sticky-h, 64px) - 32px); } }
+@media (max-width: 1100px) {
+  .js .top { top: 0; }
+  .js .menu.open { max-height: calc(100vh - var(--sticky-h, 64px)); overflow-y: auto; }
+}
+
+/* Messages shown after an in-place update float under the header instead of sitting at the page top. */
+.msgs.toast { position: fixed; z-index: 60; left: 50%; top: calc(var(--sticky-h, 64px) + 12px); transform: translateX(-50%);
+  width: min(560px, calc(100% - 32px)); margin: 0; box-shadow: 0 10px 28px rgba(15, 29, 51, .18); transition: opacity .4s; }
+.msgs.toast li { margin: 0; }
+.msgs.toast li + li { margin-top: 8px; }
+.msgs.toast.gone { opacity: 0; pointer-events: none; }
+
+/* Work card buttons stay in view at the bottom of the window while the form is on screen. */
+.action-bar { position: sticky; bottom: 0; z-index: 5; background: #fff; margin: 20px -28px 0; padding: 14px 28px;
+  border-top: 1px solid var(--line); border-radius: 0 0 14px 14px; }
+/* Narrow screens: the bar is pinned to the bottom of the window so the next step is never below the fold. */
+@media (max-width: 1100px) {
+  .action-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; margin: 0; padding: 12px 16px;
+    border-radius: 0; box-shadow: 0 -8px 20px rgba(15, 29, 51, .12); }
+  main:has(.action-bar) { padding-bottom: 110px; }
+}
+@media (max-width: 640px) { .action-bar .btn { flex: 1 1 auto; } }
+
+/* Status column: pill and its next step stacked with even spacing. Counts inside filter chips. */
+.status-cell { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.status-cell a { min-height: 24px; display: inline-flex; align-items: center; }
+.chip .count { margin-left: 8px; font-weight: 700; opacity: .75; }
+
+/* Required fields get an asterisk; screen readers already hear "required" from the attribute. */
+label:has(+ input[required], + select[required], + textarea[required])::after, .label.req::after, label.req::after {
+  content: " *"; content: " *" / ""; color: var(--bad); font-weight: 700; }
+.login label::after { content: none !important; }
+
+/* A job waiting for pickup shows payment first on narrow screens. */
+@media (max-width: 1100px) { .grid.pickup-first > aside { order: -1; } }

@@ -70,10 +70,10 @@
       {% endif %}
       <h3>New customer</h3>
       <div class="row">
-        <div><label for="first_name">First name</label><input form="checkin-form" type="text" id="first_name" name="first_name" value="{{ post.first_name }}" maxlength="40"{% if "first_name" in invalid %} aria-invalid="true" aria-describedby="page-messages"{% endif %}></div>
-        <div><label for="last_name">Last name</label><input form="checkin-form" type="text" id="last_name" name="last_name" value="{{ post.last_name }}" maxlength="40"{% if "last_name" in invalid %} aria-invalid="true" aria-describedby="page-messages"{% endif %}></div>
-        <div><label for="new_phone">Phone</label><input form="checkin-form" type="tel" id="new_phone" name="phone" value="{{ post.phone|default:phone }}" maxlength="20"{% if "phone" in invalid %} aria-invalid="true" aria-describedby="page-messages"{% endif %}></div>
-        <div><label for="email">Email (optional, for the pickup notification)</label><input form="checkin-form" type="email" id="email" name="email" value="{{ post.email }}" maxlength="120"{% if "email" in invalid %} aria-invalid="true" aria-describedby="page-messages"{% endif %}></div>
+        <div><label for="first_name">First name</label><input form="checkin-form" type="text" id="first_name" name="first_name" value="{{ post.first_name }}" maxlength="40" required{% if "first_name" in invalid %} aria-invalid="true" aria-describedby="page-messages"{% endif %}></div>
+        <div><label for="last_name">Last name</label><input form="checkin-form" type="text" id="last_name" name="last_name" value="{{ post.last_name }}" maxlength="40" required{% if "last_name" in invalid %} aria-invalid="true" aria-describedby="page-messages"{% endif %}></div>
+        <div><label for="new_phone">Phone</label><input form="checkin-form" type="tel" id="new_phone" name="phone" value="{{ post.phone|default:phone }}" maxlength="20" required{% if "phone" in invalid %} aria-invalid="true" aria-describedby="page-messages"{% endif %}></div>
+        <div><label for="email">Email</label><input form="checkin-form" type="email" id="email" name="email" value="{{ post.email }}" maxlength="120"{% if "email" in invalid %} aria-invalid="true" aria-describedby="page-messages"{% endif %}></div>
       </div>
     {% endif %}
   </section>
@@ -83,14 +83,14 @@
     {% if customer %}<input type="hidden" name="customer_id" value="{{ customer.pk }}">{% endif %}
     <h2 id="dev">Check in a device</h2>
     {% if customer and customer.devices.all %}
-      <span class="label">Device</span>
+      <span class="label req">Device</span>
       <div class="pick">
         {% for d in customer.devices.all %}<label><input type="radio" name="device_id" value="{{ d.pk }}" data-model="{% if d.device_model_id %}{{ d.device_model.model }}{% else %}{{ d.model }}{% endif %}" {% if forloop.first and not other_device %}checked{% endif %}><strong>{{ d }}</strong>{{ d.device_type|default:"" }}{% if d.serial_or_imei %} · {{ d.serial_or_imei }}{% endif %}</label>{% endfor %}
         <label><input type="radio" name="device_id" value="" id="another-device" {% if other_device %}checked{% endif %}><strong>Another device</strong>Pick it below</label>
       </div>
     {% endif %}
     <div id="device-picker">
-    <label for="device_model">{% if customer and customer.devices.all %}Another device: pick it from the list{% else %}Device{% endif %}</label>
+    <label for="device_model"{% if not customer or not customer.devices.all %} class="req"{% endif %}>{% if customer and customer.devices.all %}Another device: pick it from the list{% else %}Device{% endif %}</label>
     <select id="device_model" name="device_model_id"{% if "device_model" in invalid %} aria-invalid="true" aria-describedby="page-messages"{% endif %}>
       <option value="">Choose brand and model</option>
       {% regroup device_models by brand as groups %}
@@ -106,14 +106,14 @@
       </div>
     </details>
     </div>
-    <label for="serial">Serial or IMEI (optional)</label>
+    <label for="serial">Serial or IMEI</label>
     <input type="text" id="serial" name="serial_or_imei" value="{{ post.serial_or_imei }}" maxlength="40">
     <label for="issue">Reported problem</label>
     <input type="text" id="issue" name="reported_issue" value="{{ post.reported_issue }}" maxlength="500" required placeholder="Cracked screen"{% if "reported_issue" in invalid %} aria-invalid="true" aria-describedby="page-messages"{% endif %}>
-    <label for="cond">Condition at intake (optional)</label>
+    <label for="cond">Condition at intake</label>
     <input type="text" id="cond" name="intake_condition" value="{{ post.intake_condition }}" maxlength="500" placeholder="Glass cracked across; display lights up">
     <div class="row">
-      <div><label for="passcode">Device passcode (optional)</label><input type="password" id="passcode" name="passcode" autocomplete="off" maxlength="40"></div>
+      <div><label for="passcode">Device passcode</label><input type="password" id="passcode" name="passcode" autocomplete="off" maxlength="40"></div>
       <div><label for="tech">Technician</label>
       <select id="tech" name="technician_id"><option value="">Leave open for a technician to claim</option>
         {% for t in technicians %}<option value="{{ t.pk }}" {% if t.pk == preselected_tech %}selected{% endif %}>{{ t.first_name }} {{ t.last_name }}{% if t.role != "Technician" %} ({{ t.role }}){% endif %}</option>{% endfor %}
