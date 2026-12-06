@@ -514,11 +514,13 @@ class IntakeContactTests(Base):
         cust = m.RepairJob.objects.get(reported_issue="Contact test").customer
         self.assertEqual((cust.phone, cust.email), ("(919) 555-0901", None))
 
-    def test_fr02_search_is_by_phone_not_email(self):
+    def test_fr02_search_finds_customer_by_phone_name_or_email(self):
         self.login(self.desk)
-        select = f'href="?customer={m.Customer.objects.get(email="m.santos@example.com").pk}"'
-        self.assertContains(self.client.get(reverse("checkin"), {"phone": "555-0142"}), select)
-        self.assertNotContains(self.client.get(reverse("checkin"), {"phone": "m.santos@example.com"}), select)
+        maria = m.Customer.objects.get(email="m.santos@example.com")
+        select = f'href="?customer={maria.pk}"'
+        for text in ("555-0142", "m.santos@example.com", f"{maria.first_name} {maria.last_name}", maria.last_name.lower()):
+            self.assertContains(self.client.get(reverse("checkin"), {"phone": text}), select)
+        self.assertNotContains(self.client.get(reverse("checkin"), {"phone": "nobody"}), select)
 
 
 class POApprovalEmailTests(Base):

@@ -8,8 +8,8 @@
 </div>
 
 <form method="get" class="card hub-search" role="search">
-  <div class="grow"><label for="q">Customer phone or ticket number</label>
-  <input type="search" id="q" name="q" value="{{ q }}" placeholder="(919) 555-0142 or QP-1049" autocomplete="off"></div>
+  <div class="grow"><label for="q">Name, phone, email or ticket number</label>
+  <input type="search" id="q" name="q" value="{{ q }}" autocomplete="off"></div>
   <button class="btn dark" type="submit">Find</button>
 </form>
 
@@ -33,11 +33,11 @@
 
 <section class="card queues">
   <nav class="tabs" aria-label="Queues">
-    <a href="?tab=drop&date={{ day|date:'Y-m-d' }}" class="{% if tab == 'drop' %}on{% endif %}"{% if tab == 'drop' %} aria-current="page"{% endif %}>Drop-offs <span class="badge">{{ appointments|length }}</span></a>
     {% if desk %}
-    <a href="?tab=wait" class="{% if tab == 'wait' %}on{% endif %}"{% if tab == 'wait' %} aria-current="page"{% endif %}><span class="long">Waiting on customer</span><span class="short">Waiting</span> <span class="badge">{{ waiting|length }}</span></a>
     <a href="?tab=pickup" class="{% if tab == 'pickup' %}on{% endif %}"{% if tab == 'pickup' %} aria-current="page"{% endif %}><span class="long">Ready for pickup</span><span class="short">Pickup</span> <span class="badge">{{ pickup|length }}</span></a>
+    <a href="?tab=wait" class="{% if tab == 'wait' %}on{% endif %}"{% if tab == 'wait' %} aria-current="page"{% endif %}><span class="long">Waiting on customer</span><span class="short">Waiting</span> <span class="badge">{{ waiting|length }}</span></a>
     {% endif %}
+    <a href="?tab=drop&date={{ day|date:'Y-m-d' }}" class="{% if tab == 'drop' %}on{% endif %}"{% if tab == 'drop' %} aria-current="page"{% endif %}>Drop-offs <span class="badge">{{ appointments|length }}</span></a>
   </nav>
 
   {% if tab == "drop" %}

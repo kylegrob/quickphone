@@ -33,6 +33,26 @@ def _customers_by_phone(phone):
     return m.Customer.objects.filter(pk__in=matches).prefetch_related("devices")[:10]
 
 
+def _looks_like_phone(text):
+    return bool(text) and not any(c.isalpha() or c == "@" for c in text) and sum(c.isdigit() for c in text) >= 4
+
+
+def _find_customers(text):
+    """Customers matching a phone number, name or email (Kyle, 2026-12-06)."""
+    text = text.strip()
+    if not text:
+        return m.Customer.objects.none()
+    pks = set(_customers_by_phone(text).values_list("pk", flat=True)) if sum(c.isdigit() for c in text) >= 4 else set()
+    words = text.split()
+    if any(c.isalpha() for c in text):
+        named = m.Customer.objects.filter(email__icontains=text)
+        by_name = m.Customer.objects.all()
+        for w in words:
+            by_name = by_name.filter(Q(first_name__icontains=w) | Q(last_name__icontains=w))
+        pks |= set(named.values_list("pk", flat=True)) | set(by_name.values_list("pk", flat=True))
+    return m.Customer.objects.filter(pk__in=pks).order_by("last_name", "first_name").prefetch_related("devices")[:10]
+
+
 def _new_customer(request, errors):
     first, last = request.POST.get("first_name", "").strip(), request.POST.get("last_name", "").strip()
     phone, email = request.POST.get("phone", "").strip(), request.POST.get("email", "").strip()
@@ -121,7 +141,8 @@ def _desk_hub(request):
     here = m.RepairJob.objects.filter(store=store).select_related("device__customer", "assigned_tech")
     waiting = here.filter(status=m.AWAITING_APPROVAL).order_by("pk") if desk else here.none()
     pickup = here.filter(status__in=[m.READY, m.UNREPAIRED]).order_by("pk") if desk else here.none()
-    tab = request.GET.get("tab", "drop")
+    # Pickup is the default for the desk; a date (from an appointment change) or a technician opens Drop-offs.
+    tab = request.GET.get("tab") or ("drop" if "date" in request.GET or not desk else "pickup")
     if tab not in ("drop", "wait", "pickup") or (tab != "drop" and not desk):
         tab = "drop"
     start = timezone.make_aware(datetime.combine(day, datetime.min.time()))
@@ -131,7 +152,7 @@ def _desk_hub(request):
     q = request.GET.get("q", "").strip()
     results = []
     if q:
-        customers = list(_customers_by_phone(q))
+        customers = list(_find_customers(q))
         ticket = store_jobs(request).filter(
             Q(ticket_number__iexact=q) | Q(ticket_number__iexact=f"QP-{q}")).select_related("device__customer").first()
         if ticket and ticket.device.customer not in customers:
@@ -219,8 +240,8 @@ def checkin(request):
         appt_status=m.APPT_BOOKED).select_related("customer", "technician", "repair_type")
     return render(request, "shop/checkin.html", {
         "day": day, "days": [timezone.localdate() + timedelta(days=i) for i in range(settings.APPOINTMENT_DAYS_AHEAD)],
-        "appointments": appointments, "appointment": appointment, "customer": customer, "phone": phone,
-        "matches": _customers_by_phone(phone) if phone and not customer else [],
+        "appointments": appointments, "appointment": appointment, "customer": customer, "phone": phone, "typed_phone": phone if _looks_like_phone(phone) else "",
+        "matches": _find_customers(phone) if phone and not customer else [],
         "technicians": services.repairers(store), "device_types": m.DEVICE_TYPES, "post": request.POST,
         "device_models": m.DeviceModel.objects.all(), "brands": m.DeviceModel.objects.order_by("brand").values_list("brand", flat=True).distinct(),
         "parts": picker_parts(store, _model_hint(request.POST, customer), request.POST),
@@ -288,10 +309,10 @@ def appointment_edit(request, pk=None):
                       "full": services.slot_is_full(store, when, minutes, appointment) or when < timezone.now(),
                       "selected": appointment and appointment.scheduled_at == when})
     return render(request, "shop/appointment_form.html", {
-        "appointment": appointment, "customer": customer, "phone": phone, "day": day, "slots": slots,
+        "appointment": appointment, "customer": customer, "phone": phone, "typed_phone": phone if _looks_like_phone(phone) else "", "day": day, "slots": slots,
         "repair_types": repair_types, "repair_type": repair_type, "minutes": minutes,
         "days": [timezone.localdate() + timedelta(days=i) for i in range(settings.APPOINTMENT_DAYS_AHEAD)],
-        "matches": _customers_by_phone(phone) if phone and not customer else [],
+        "matches": _find_customers(phone) if phone and not customer else [],
         "technicians": services.repairers(store), "post": request.POST,
     })
 
