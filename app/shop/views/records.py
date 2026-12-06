@@ -305,7 +305,7 @@ def access(request):
                 override = overrides.get((role, screen))
                 cells.append({"role": role, "name": f"{screen}|{role}", "on": override.allowed if override else role in defaults,
                               "changed": override is not None})
-        visible_label = "Repair Jobs: job queue and role-permitted repair or pickup work" if screen == "jobs" else label
+        visible_label = "Repair Jobs" if screen == "jobs" else label
         rows.append({"label": visible_label, "cells": cells})
     return render(request, "shop/access.html", {"rows": rows, "roles": m.ROLES})
 

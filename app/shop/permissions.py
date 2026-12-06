@@ -25,13 +25,13 @@ ALLOW_SELF_APPROVAL_OF_PO = True
 # the matrix existed. Business rules (who approves an order, who sees a passcode or contact details,
 # own-job work, the Owner role) stay in code and do not change with screen access.
 SCREENS = {
-    "dashboard": ("Store Overview: open repairs, low stock, orders to approve", (OWNER,)),
-    "checkin": ("Drop Off / Pickup: appointments, check-in, quote answers and pickup", CHECKIN_ROLES),
-    "jobs": ("Repair jobs: customer approval, payment, release", DESK_ROLES),
-    "bench": ("My repair jobs: diagnosis, quotes, repair work", BENCH_ROLES),
-    "inventory": ("Inventory and parts", STOCK_ROLES),
+    "dashboard": ("Store Overview", (OWNER,)),
+    "checkin": ("Drop Off / Pickup", CHECKIN_ROLES),
+    "jobs": ("Repair Jobs (pickup actions)", DESK_ROLES),
+    "bench": ("Repair Jobs (repair work)", BENCH_ROLES),
+    "inventory": ("Inventory", STOCK_ROLES),
     "orders": ("Purchase orders", STOCK_ROLES),
-    "staff": ("Staff, suppliers and stores", STOCK_ROLES),
+    "staff": ("Staff and suppliers", STOCK_ROLES),
 }
 
 
