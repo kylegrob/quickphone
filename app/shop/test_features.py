@@ -7,7 +7,7 @@ files can be edited separately.
 """
 from datetime import datetime, time, timedelta
 from decimal import Decimal
-from unittest import expectedFailure, mock
+from unittest import mock
 
 from django.urls import reverse
 from django.utils import timezone
@@ -350,10 +350,8 @@ class RoleTests(Base):
             self.assertRedirects(self.client.get(reverse("home")), reverse(name), fetch_redirect_response=False,
                                  msg_prefix=user.role)
 
-    @expectedFailure
     def test_home_opens_repair_jobs_for_a_technician(self):
-        """BUG found 2026-12-06: records.HOME maps Technician to the screen key "workspace", but home() compares
-        it with URL names, so it never matches and technicians land on Drop Off / Pickup instead of Repair Jobs."""
+        """Fixed 2026-12-06: home() compared the screen key "workspace" with URL names and never matched."""
         self.login(self.sam)
         self.assertRedirects(self.client.get(reverse("home")), reverse("jobs"), fetch_redirect_response=False)
 
@@ -382,11 +380,9 @@ class RoleTests(Base):
                 self.assertEqual(self.client.get(reverse(name)).status_code, 403, f"{user.role} {name}")
 
 
-class AccessMatrixBugTests(Base):
-    """BUG found 2026-12-06: since "Unify repair jobs" (4c84b2b) the Access page's save only reads the
-    Repair Jobs row (workspace|<role>). Ticking or unticking Store Overview, Drop Off / Pickup, Inventory,
-    Purchase orders or Staff is ignored, though the page says "Access saved." These tests describe the
-    intended behavior and are marked as expected failures until the view is fixed."""
+class AccessMatrixSaveTests(Base):
+    """Fixed 2026-12-06: since "Unify repair jobs" (4c84b2b) the Access page saved only the Repair Jobs row;
+    every other screen's boxes were ignored though the page said "Access saved."."""
 
     def matrix(self, **changes):
         from .permissions import SCREENS, screen_default
@@ -409,7 +405,6 @@ class AccessMatrixBugTests(Base):
         self.client.post(reverse("access"), self.matrix())
         self.assertEqual(m.ScreenAccess.objects.count(), 0)
 
-    @expectedFailure
     def test_store_overview_row_is_saved(self):
         self.login(self.owner)
         r = self.client.post(reverse("access"), self.matrix(**{"dashboard|Manager": True}), follow=True)
@@ -417,7 +412,6 @@ class AccessMatrixBugTests(Base):
         self.login(self.manager)
         self.assertEqual(self.client.get(reverse("dashboard")).status_code, 200)
 
-    @expectedFailure
     def test_drop_off_pickup_row_is_saved(self):
         self.login(self.owner)
         self.client.post(reverse("access"), self.matrix(**{"checkin|Technician": False}))
@@ -446,6 +440,14 @@ class SearchFeatureTests(Base):
 
     def test_short_digit_strings_do_not_match_every_phone(self):
         self.assertEqual(self.hub("55").context["result_count"], 0)
+
+    def test_owner_search_stays_in_the_active_store(self):
+        """Fixed 2026-12-06: the Owner's search listed both stores' jobs while the queues showed one."""
+        store2 = m.Store.objects.get(store_name="Store 2")
+        stores = lambda r: {j.store for j in r.context["results"]}  # noqa: E731
+        self.assertEqual(stores(self.hub("Haddad", self.owner)), {self.store1})
+        self.client.post(reverse("switch_store"), {"store_id": store2.pk})
+        self.assertEqual(stores(self.client.get(reverse("checkin"), {"q": "Haddad"})), {store2})
 
     def test_result_buttons_match_the_job_status(self):
         r = self.hub("Grace Liu")  # Awaiting approval

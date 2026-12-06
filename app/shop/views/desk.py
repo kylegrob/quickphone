@@ -177,7 +177,7 @@ def _desk_hub(request):
     results, new_customers = [], []
     if q:
         tab = "search"
-        results = list(search_jobs(store_jobs(request), q).select_related("device__customer").order_by(
+        results = list(search_jobs(store_jobs(request).filter(store=store), q).select_related("device__customer").order_by(
             "device__customer__last_name", "device__customer__first_name", "device__customer_id",
             Case(When(status=m.CLOSED, then=1), default=0), "-pk")[:25])
         seen = {j.device.customer_id for j in results}

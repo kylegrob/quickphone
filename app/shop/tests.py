@@ -5,8 +5,6 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.core import mail
-from unittest import expectedFailure
-
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -308,7 +306,6 @@ class ScreenAccessTests(Base):
         self.save()
         self.assertEqual(m.ScreenAccess.objects.count(), 0)
 
-    @expectedFailure  # BUG: the Access page saves only the Repair Jobs row (see AccessMatrixBugTests)
     def test_owner_can_open_a_screen_for_a_role(self):
         self.save(**{"inventory|Front Desk": True})
         self.assertEqual(m.ScreenAccess.objects.get().allowed, True)
@@ -317,7 +314,6 @@ class ScreenAccessTests(Base):
         self.assertContains(self.client.get(reverse("checkin")), "Inventory")
         self.assertEqual(self.client.get(reverse("po_list")).status_code, 403)  # orders is its own screen
 
-    @expectedFailure  # BUG: the Access page saves only the Repair Jobs row
     def test_owner_can_close_a_screen_for_a_role(self):
         self.save(**{"orders|Manager": False})
         self.login(self.manager)
@@ -325,7 +321,6 @@ class ScreenAccessTests(Base):
         self.assertEqual(self.client.get(reverse("inventory")).status_code, 200)
         self.assertNotContains(self.client.get(reverse("inventory")), 'class="btn" href="/orders/"')
 
-    @expectedFailure  # BUG: the Access page saves only the Repair Jobs row, so Drop Off / Pickup stays open
     def test_closing_every_screen_for_a_role_gives_a_clear_refusal(self):
         from .permissions import SCREENS
         self.save(**{f"{screen}|Technician": False for screen in [*SCREENS, "workspace"]})
@@ -358,8 +353,8 @@ class ScreenAccessTests(Base):
         self.assertEqual(self.client.get(reverse("inventory")).status_code, 403)
 
     def test_screen_access_does_not_override_business_rules(self):
-        for screen in ("orders", "jobs"):  # stored directly: the Access page does not save the orders row (bug)
-            m.ScreenAccess.objects.create(role=m.TECHNICIAN, screen=screen, allowed=True, updated_by=self.owner)
+        self.save(**{"orders|Technician": True})
+        m.ScreenAccess.objects.create(role=m.TECHNICIAN, screen="jobs", allowed=True)  # the desk side of Repair Jobs
         po = m.PurchaseOrder.objects.get(po_status=m.PO_PENDING)
         self.login(self.sam)
         self.assertEqual(self.client.get(reverse("po_detail", args=[po.pk])).status_code, 200)
