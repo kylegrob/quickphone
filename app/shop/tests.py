@@ -523,6 +523,23 @@ class IntakeContactTests(Base):
         self.assertNotContains(self.client.get(reverse("checkin"), {"phone": "nobody"}), select)
 
 
+class SearchTests(Base):
+    """2026-12-06: Drop Off / Pickup and Repair Jobs find jobs by name, phone, email or ticket."""
+
+    def test_hub_results_tab_and_repair_jobs_search(self):
+        maria = m.Customer.objects.get(email="m.santos@example.com")
+        ticket = m.RepairJob.objects.filter(device__customer=maria).first().ticket_number
+        self.login(self.desk)
+        for text in ("Maria Santos", "m.santos@example", "555-0142", ticket):
+            r = self.client.get(reverse("checkin"), {"q": text})
+            self.assertContains(r, ticket)
+            self.assertContains(r, "Results")
+        self.login(self.manager)
+        for text in ("santos", "m.santos@example.com", "555-0142", ticket):
+            self.assertContains(self.client.get(reverse("jobs"), {"view": "all", "status": "all", "q": text}), ticket)
+        self.assertNotContains(self.client.get(reverse("jobs"), {"view": "all", "status": "all", "q": "nobody"}), ticket)
+
+
 class POApprovalEmailTests(Base):
     """2026-11-20: submitting an order emails the people who can approve it."""
 

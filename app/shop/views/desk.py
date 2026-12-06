@@ -6,7 +6,7 @@ from django.contrib import messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.validators import validate_email
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import Case, Q, When
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -37,20 +37,40 @@ def _looks_like_phone(text):
     return bool(text) and not any(c.isalpha() or c == "@" for c in text) and sum(c.isdigit() for c in text) >= 4
 
 
-def _find_customers(text):
+def _customer_pks(text):
     """Customers matching a phone number, name or email (Kyle, 2026-12-06)."""
     text = text.strip()
-    if not text:
-        return m.Customer.objects.none()
-    pks = set(_customers_by_phone(text).values_list("pk", flat=True)) if sum(c.isdigit() for c in text) >= 4 else set()
-    words = text.split()
+    digits = "".join(c for c in text if c.isdigit())
+    pks = set()
+    if len(digits) >= 4 and not any(c.isalpha() for c in text):
+        pks = {c.pk for c in m.Customer.objects.only("pk", "phone") if digits in "".join(ch for ch in c.phone if ch.isdigit())}
     if any(c.isalpha() for c in text):
-        named = m.Customer.objects.filter(email__icontains=text)
         by_name = m.Customer.objects.all()
-        for w in words:
+        for w in text.split():
             by_name = by_name.filter(Q(first_name__icontains=w) | Q(last_name__icontains=w))
-        pks |= set(named.values_list("pk", flat=True)) | set(by_name.values_list("pk", flat=True))
-    return m.Customer.objects.filter(pk__in=pks).order_by("last_name", "first_name").prefetch_related("devices")[:10]
+        pks |= set(m.Customer.objects.filter(email__icontains=text).values_list("pk", flat=True))
+        pks |= set(by_name.values_list("pk", flat=True))
+    return pks
+
+
+def _find_customers(text):
+    if not text.strip():
+        return m.Customer.objects.none()
+    return m.Customer.objects.filter(pk__in=_customer_pks(text)).order_by("last_name", "first_name").prefetch_related("devices")[:10]
+
+
+def search_jobs(qs, text):
+    """Jobs matching a ticket number, customer name, phone or email, device or IMEI."""
+    text = text.strip()
+    match = Q(ticket_number__iexact=text) | Q(ticket_number__iexact=f"QP-{text}") | Q(device__customer__in=_customer_pks(text))
+    if len(text) >= 3:
+        match |= Q(ticket_number__icontains=text) | Q(device__serial_or_imei__icontains=text)
+    if any(c.isalpha() for c in text):
+        dev = Q()
+        for w in text.split():
+            dev &= Q(device__brand__icontains=w) | Q(device__model__icontains=w)
+        match |= dev
+    return qs.filter(match)
 
 
 def _new_customer(request, errors):
@@ -150,19 +170,18 @@ def _desk_hub(request):
         store=store, scheduled_at__gte=start, scheduled_at__lt=start + timedelta(days=1),
         appt_status=m.APPT_BOOKED).select_related("customer", "technician", "repair_type")
     q = request.GET.get("q", "").strip()
-    results = []
+    results, new_customers = [], []
     if q:
-        customers = list(_find_customers(q))
-        ticket = store_jobs(request).filter(
-            Q(ticket_number__iexact=q) | Q(ticket_number__iexact=f"QP-{q}")).select_related("device__customer").first()
-        if ticket and ticket.device.customer not in customers:
-            customers.insert(0, ticket.device.customer)
-        for c in customers:
-            results.append((c, store_jobs(request).filter(device__customer=c).select_related("device").order_by("-pk")[:6]))
+        tab = "search"
+        results = list(search_jobs(store_jobs(request), q).select_related("device__customer").order_by(
+            "device__customer__last_name", "device__customer__first_name", "device__customer_id",
+            Case(When(status=m.CLOSED, then=1), default=0), "-pk")[:25])
+        seen = {j.device.customer_id for j in results}
+        new_customers = [c for c in _find_customers(q) if c.pk not in seen]
     return render(request, "shop/desk_hub.html", {
         "tab": tab, "day": day, "days": [timezone.localdate() + timedelta(days=i) for i in range(settings.APPOINTMENT_DAYS_AHEAD)],
         "appointments": appointments, "waiting": waiting, "pickup": pickup, "desk": desk,
-        "q": q, "results": results, "can_contact": can_see_contact(request.user),
+        "q": q, "results": results, "new_customers": new_customers, "result_count": len(results) + len(new_customers), "can_contact": can_see_contact(request.user),
     })
 
 
@@ -363,11 +382,7 @@ def jobs(request):
     else:
         qs = qs.filter(status__in=WORKSHOP_STATUSES)
     if q:
-        digits = "".join(c for c in q if c.isdigit())
-        match = Q(ticket_number__iexact=q) | Q(ticket_number__iexact=f"QP-{q}")
-        if len(digits) >= 4:
-            match |= Q(device__customer__in=_customers_by_phone(q).values("pk"))
-        qs = qs.filter(match)
+        qs = search_jobs(qs, q)
     ctx = {"jobs": qs, "q": q, "status": status, "statuses": WORKSHOP_STATUSES, "all_statuses": m.JOB_STATUSES,
            "view": view, **view_counts(request),
            "can_repair": can_open(request, "bench"), "can_open_all_jobs": True,

@@ -6,7 +6,7 @@
 <form method="get" class="card" style="margin-bottom:22px">
   <input type="hidden" name="view" value="{{ view }}">
   <div class="row" style="align-items:end">
-    <div style="grid-column: span 2"><label for="q">Ticket number or phone</label><input type="search" id="q" name="q" value="{{ q }}" placeholder="QP-1049 or (919) 555-0142"></div>
+    <div style="grid-column: span 2"><label for="q">Name, phone, email, ticket or device</label><input type="search" id="q" name="q" value="{{ q }}"></div>
     <div><label for="status">Status</label><select id="status" name="status">
       <option value="open" {% if status == "open" %}selected{% endif %}>In progress</option>
       {% for s in statuses %}<option value="{{ s }}" {% if status == s %}selected{% endif %}>{{ s }}{% for k, n in counts.items %}{% if k == s %} ({{ n }}){% endif %}{% endfor %}</option>{% endfor %}

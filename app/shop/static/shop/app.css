@@ -400,3 +400,9 @@ html { background: var(--bg); }
   .hub-search .grow { flex: 1 1 100%; }
 }
 .queues { min-height: 60vh; }
+/* Search results tab sits beside the queues; on phones the row scrolls instead of clipping. */
+.tabs { overflow-x: auto; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+@media (max-width: 700px) { .tabs a { flex: 1 0 auto; } }
+@media (max-width: 460px) { .tabs { margin-left: -16px; margin-right: -16px; padding: 0 2px; gap: 0; } .tabs a { padding: 12px 7px; gap: 5px; font-size: 14px; } }
+@media (max-width: 400px) { .tabs a { padding: 12px 5px; gap: 4px; font-size: 13px; } .tabs .badge { padding: 1px 6px; } }
