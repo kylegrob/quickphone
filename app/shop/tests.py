@@ -735,6 +735,8 @@ class DefectRegressionTests(Base):
         for bad in ("ABCD", "NaN", "Infinity", "0.005", "100000000"):
             with self.subTest(amount=bad), self.assertRaises(s.RuleError):
                 s.record_payment(job, self.desk, bad, "Cash")
+        with self.assertRaises(s.RuleError):  # D-4: more than the amount due is refused
+            s.record_payment(job, self.desk, str(job.final_cost + 1), "Cash")
         self.assertEqual(job.payments.count(), 0)
 
     def test_d5_tampered_ids_do_not_cause_a_server_error(self):
