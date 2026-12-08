@@ -1,6 +1,6 @@
 # Quick Phone Repair Management System: application
 
-A Django 5.2 web application with one PostgreSQL database for both stores. Its screens follow the Workspace design the owner selected, and its tables match the physical ERD in [../planning/diagrams/erd](../planning/diagrams/erd). The business rules it enforces are listed in [../planning/business-rules.md](../planning/business-rules.md). Every person, phone number and address in the sample data is invented.
+A Django 5.2 web application with one PostgreSQL database for both stores. Its screens follow the Workspace design the owner selected, and its tables match the physical ERD. Every person, phone number and address in the sample data is invented.
 
 ## Set up once (Windows)
 
@@ -31,7 +31,7 @@ The claim ticket, device tag and pickup receipt print on an 80 mm thermal receip
 
 ## Security
 
-[../planning/specification.docx](../planning/specification.docx), section 4, lists the assets, threats, controls and residual risks. A live deployment sets, at minimum, `QP_SECRET_KEY` (50+ random characters), `QP_PASSCODE_KEY` (a Fernet key: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`), `QP_ALLOWED_HOSTS` and the database and SMTP variables, and serves the app over HTTPS. Keep the passcode key backed up apart from the database: without it no stored passcode can be read. With debug off, cookies are HTTPS-only, HTTP is redirected (`QP_SSL_REDIRECT`), HSTS starts at 30 days (`QP_HSTS_SECONDS`), and `QP_BEHIND_PROXY=1` trusts a proxy's `X-Forwarded-Proto`. Sessions end after 30 idle minutes (`QP_SESSION_MINUTES`) or when the browser closes. Five failed sign-ins lock that account for 15 minutes (`QP_LOGIN_MAX_FAILURES`, `QP_LOGIN_LOCK_MINUTES`); with debug off the count is kept in a database cache table (`qp_cache`, created by `migrate`), so every server process sees it. New passwords need 10+ characters and cannot be common, all digits, or close to the person's name or email. A device's passcode is deleted when the device is released.
+A live deployment sets, at minimum, `QP_SECRET_KEY` (50+ random characters), `QP_PASSCODE_KEY` (a Fernet key: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`), `QP_ALLOWED_HOSTS` and the database and SMTP variables, and serves the app over HTTPS. Keep the passcode key backed up apart from the database: without it no stored passcode can be read. With debug off, cookies are HTTPS-only, HTTP is redirected (`QP_SSL_REDIRECT`), HSTS starts at 30 days (`QP_HSTS_SECONDS`), and `QP_BEHIND_PROXY=1` trusts a proxy's `X-Forwarded-Proto`. Sessions end after 30 idle minutes (`QP_SESSION_MINUTES`) or when the browser closes. Five failed sign-ins lock that account for 15 minutes (`QP_LOGIN_MAX_FAILURES`, `QP_LOGIN_LOCK_MINUTES`); with debug off the count is kept in a database cache table (`qp_cache`, created by `migrate`), so every server process sees it. New passwords need 10+ characters and cannot be common, all digits, or close to the person's name or email. A device's passcode is deleted when the device is released.
 
 ## Deploying a live system
 

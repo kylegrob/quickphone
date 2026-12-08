@@ -1,4 +1,4 @@
-"""Tables of the physical ERD (see planning/diagrams/erd).
+"""Tables of the physical ERD.
 
 Table and column names match the physical data dictionary. Two tables or columns
 were added during the build and are carried into the ERD: QUOTE_LINE in D3 (the
