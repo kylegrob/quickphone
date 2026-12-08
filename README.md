@@ -16,14 +16,6 @@ Prepared for Quick Phone Repair & Designs by Kyle Robertson, Ehsanullah Pardisi,
 ```
 README.md       This file
 app/            The application (Django, PostgreSQL). Setup, running, tests and deployment: app/README.md
-planning/       Analysis and design documents behind the application
-  README.md       Index of the documents and diagrams
-  system-request.docx
-  requirements-catalog.docx
-  use-cases.docx, use-case-diagram.png
-  specification.docx
-  diagrams/       Data flow diagrams, entity relationship diagrams, alignment diagram
-  business-rules.md       Decisions made with the owner that shape the application
 ```
 
 ## Quick start
@@ -40,7 +32,3 @@ $env:QP_DB_ENGINE = 'sqlite'; $env:QP_DEBUG = '1'
 ```
 
 Then open http://localhost:8000. The sample people, phone numbers and addresses are invented.
-
-## Planning documents
-
-Start with [planning/README.md](planning/README.md). The documents build on each other: the system request states the business need, the requirements catalog and use cases define what the system must do, the diagrams model its processes and data, and the specification describes how the application is built.
